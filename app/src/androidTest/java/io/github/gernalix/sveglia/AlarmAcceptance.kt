@@ -12,6 +12,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.security.KeyStore
 import java.security.cert.CertificateFactory
 import javax.net.ssl.HttpsURLConnection
@@ -37,6 +38,34 @@ class AlarmAcceptance {
         return false
     }
 
+    /** Solo dati sintetici QA. Database, preferenze e righe di log restano nel processo sul telefono. */
+    private fun scanLocal(marker: String) {
+        val database = context.getDatabasePath("sveglia.db")
+        val prefs = File(context.applicationInfo.dataDir, "shared_prefs/private-values.xml")
+        check(database.isFile && prefs.isFile)
+        val files = listOf(database, File(database.path + "-wal"), File(database.path + "-shm"), prefs)
+            .filter { it.isFile }
+        files.forEach { file ->
+            check(!file.readText(Charsets.ISO_8859_1).contains(marker)) { "PLAINTEXT_IN_QA_STORAGE" }
+        }
+        // Un segnale innocuo distingue un log accessibile da una risposta vuota.
+        val witness = freshId()
+        android.util.Log.i("AlarmAcceptance", witness)
+        val logs = ProcessBuilder("/system/bin/logcat", "-d", "--uid=" + android.os.Process.myUid())
+            .redirectErrorStream(true).start()
+        var available = false
+        var found = false
+        logs.inputStream.bufferedReader().useLines { lines ->
+            lines.forEach { line ->
+                if (line.contains(witness)) available = true
+                if (line.contains(marker)) found = true
+            }
+        }
+        check(logs.waitFor() == 0 && available) { "QA_LOG_UNAVAILABLE" }
+        check(!found) { "PLAINTEXT_IN_QA_LOG" }
+        report("QA_PRIVATE_SCAN_OK files=" + files.size + " log=true")
+    }
+
     @Test fun physicalAlarm() {
         assumeTrue(context.packageName == "io.github.gernalix.sveglia.qa" && args.getString("audible") == "yes")
         val repo = Repository.get(context)
@@ -48,7 +77,8 @@ class AlarmAcceptance {
         val sdk = SyncEngine(repo)
         val spec = Spec(devices = if (peer == null) listOf(PHONE) else listOf(PHONE, DESKTOP),
             sound = "pulse", vibrate = true, volume = 22)
-        val delay = (args.getString("delay")?.toLongOrNull() ?: 12).coerceIn(8, 90)
+        val delay = (args.getString("delay")?.toLongOrNull() ?: 12).coerceIn(8, 120)
+        val duration = (args.getString("ringMs")?.toLongOrNull() ?: 1350).coerceIn(1000, 5000)
         var run: String? = null
         try {
             if (peer != null) {
@@ -95,22 +125,27 @@ class AlarmAcceptance {
             val filter = context.getSystemService(NotificationManager::class.java)
             val connection = context.getSystemService(ConnectivityManager::class.java)
             var screenOn = true
+            var idle = false
             var network = true
             var dnd = 0
             check(waitFor(delay * 1000 + 10000) {
                 if (now() < due) {
                     screenOn = display.isInteractive
+                    idle = display.isDeviceIdleMode
                     network = connection.activeNetwork != null
                     dnd = filter.currentInterruptionFilter
                 }
                 repo.read { past(key)?.started != null }
             }) { "NOT_FIRED" }
             val start = repo.read { checkNotNull(past(key)?.started) }
-            report("START offsetMs=" + (start - due) + " interactive=" + screenOn + " connected=" + network + " dnd=" + dnd)
+            report("START offsetMs=" + (start - due) + " interactive=" + screenOn + " connected=" + network + " dnd=" + dnd + " idle=" + idle)
             check(repo.read { past(key)?.error == null }) { "AUDIO_ERROR" }
             if (repo.read { past(key)?.stopped == null }) {
-                SystemClock.sleep(1350)
+                SystemClock.sleep(duration)
+                val stillActive = RingBus.items.value.any { it.run == key && it.played > 0L && it.error == null }
                 repo.stop(key)
+                check(stillActive) { "PLAYER_NOT_ACTIVE_AT_STOP" }
+                report("ACTIVE_AT_STOP ms=" + duration)
             }
             check(waitFor(3000) { RingBus.items.value.none { it.run == key } })
             check(repo.read { past(key)?.let { it.outcome == "stopped" && it.requestedBy == PHONE } == true })
@@ -123,6 +158,7 @@ class AlarmAcceptance {
                     "stopped" in seen && "fired" in seen
                 }) { "REMOTE_TELEMETRY_MISSING" }
                 report("REMOTE_STOP_OBSERVED")
+                scanLocal(stableId("qa", peer))
             }
         } finally {
             run?.let { key ->

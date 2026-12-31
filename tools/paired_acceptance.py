@@ -62,28 +62,6 @@ def serve(stack, root):
     return server.server_port, encoded
 
 
-def check_files(cert):
-    """Cerca la sola stringa sintetica nell'area QA e nei log del suo UID. Non salva né stampa i contenuti."""
-    marker = stable_id("qa", cert).encode()
-    records = adb("shell", "cmd", "package", "list", "packages", "-U", QA).splitlines()
-    uid = next(r.partition(" uid:")[2] for r in records if r.startswith("package:" + QA + " uid:"))
-    assert uid.isdecimal()
-    checked = 0
-    for name in ("databases/sveglia.db", "databases/sveglia.db-wal", "shared_prefs/private-values.xml"):
-        data = subprocess.run(["adb", "exec-out", "run-as", QA, "cat", name], capture_output=True, timeout=8)
-        if name.endswith("-wal") and not data.stdout.startswith((bytes.fromhex("377f0682"), bytes.fromhex("377f0683"))):
-            continue
-        if name.endswith(".db"):
-            assert data.stdout.startswith(b"SQLite format 3")
-        if name.endswith(".xml"):
-            assert b"<map" in data.stdout
-        assert data.returncode == 0 and marker not in data.stdout
-        checked += 1
-    logs = subprocess.check_output(["adb", "exec-out", "logcat", "-d", "--uid=" + uid], timeout=10)
-    assert marker not in logs
-    print(json.dumps(dict(checked_files=checked, qa_log_available=bool(logs.strip()), plaintext_matches=0)))
-
-
 def clock_sample():
     # L'istante sul telefono cade dentro la finestra locale del comando.
     readings = []
@@ -145,7 +123,7 @@ def run_trial(db, engine, cert, port):
     states = {(r["device"], r["state"]) for r in db.execute("SELECT device,state FROM telemetry")}
     both = all((device, state) in states for device in ("android", "fedora") for state in ("fired", "stopped"))
     request = db.execute("SELECT requested FROM stops WHERE run=?", (entry["run"],)).fetchone()
-    check_files(cert)
+    assert 'QA_PRIVATE_SCAN_OK' in result
     mobile = db.execute("SELECT at FROM telemetry WHERE device='android' AND state='fired'").fetchone()
     print(json.dumps(dict(output_100=loud, player_running=player_seen, both_logged=both,
                           stopped_by=entry["requested_by"], desktop_start_ms=entry["started"] - entry["due"],

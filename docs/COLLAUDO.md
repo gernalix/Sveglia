@@ -38,6 +38,18 @@ adb shell am instrument -w -e class io.github.gernalix.sveglia.AlarmAcceptance \
 
 Prima di scollegare la rete, considera che il debug wireless può interrompersi. Preferisci il cavo per le verifiche di assenza rete. La prova manuale si svolge anche senza ADB. Non disattivare forzatamente reti, Bluetooth o protezioni tramite script.
 
+Il test accetta anche `-e delay 120 -e ringMs 4500` per osservare più cicli. La durata del suono è limitata a cinque secondi prima della richiesta di arresto. Il rapporto indica lo stato interattivo, la disponibilità della rete, il filtro Non disturbare e lo stato Doze osservati prima della scadenza. Controlla separatamente l’apertura di RingActivity e lo stato del player.
+
+## Confronto delle revisioni Calendar su hardware
+
+Usa gli APK QA compilati dallo stesso commit dello strumento, senza account, altre prove in corso o sveglie QA programmate. Abilita le sveglie esatte per QA. Con `ANDROID_SERIAL` sul telefono autorizzato, dalla radice del progetto esegui il comando seguente.
+
+```sh
+python3 -m tools.calendar_acceptance --physical-qa
+```
+
+Le otto pagine sintetiche alimentano i lettori Calendar dei due client. Vengono controllati gli identificativi e gli istanti di ogni attivazione prevista dopo creazione, modifica e cancellazione, poi dopo l’aggiunta di una serie, lo spostamento con eccezione, la modifica generale, il ripristino dell’eredità e la rimozione della serie. Il companion usa un database temporaneo. Android usa Room in memoria e programma davvero sveglie di prova distanti almeno un’ora. Per ciascun passaggio verifica il registro di avvio e i PendingIntent, poi cancella le programmazioni anche in caso di errore. Verifica gli indicatori `FEDORA_CALENDAR_STEPS 8`, `CALENDAR_8_CLEAN` e un test effettivamente riuscito. L’esercizio non copre il consenso OAuth o i server Google.
+
 ## Chiamate da un'altra app Android
 
 Il client QA usa un altro UID e punta solo ad **Alarms Everywhere QA**. Prima della concessione e dopo la revoca esegui il controllo di rifiuto. Apri **Client di prova QA → Richiedi accesso**, controlla il package e scegli esplicitamente le autorizzazioni. La modalità `manage` verifica la creazione idempotente, lo stato, la modifica e la cancellazione di una sveglia di prova. Richiede Gestione e le sveglie esatte. La modalità `ring` richiede anche Avvio immediato e Arresto, verifica prima il consenso di arresto e fa suonare il dispositivo. Usala solo nella finestra concordata. Se la prova si interrompe, controlla Agenda e usa Arresta.
@@ -65,7 +77,7 @@ python3 -m tools.service_acceptance --confirm-audible
 python3 -m tools.paired_acceptance --confirm-audible
 ```
 
-La prima imposta un livello di partenza inferiore al massimo, esegue un ciclo del motore e confronta ogni canale e il mute dopo lo stop. Un blocco finale ripristina lo stato precedente alla prova. La seconda esegue un servizio temporaneo isolato con le sole socket AF_UNIX, verifica il riavvio e due stop tramite CLI, uno selettivo e uno generale. La terza usa il package QA e un relay TLS temporaneo su `127.0.0.1`, collegato al telefono tramite il solo inoltro ADB. Il processo di test accetta il certificato effimero e verifica il nome dell'host. La configurazione di fiducia del sistema non cambia. I token sintetici e l'archivio di prova sono indipendenti dai profili d'uso. Questo controllo non misura la latenza su Internet tra reti diverse. Per stimare il ritardo separa l'offset fra gli orologi dalla differenza fra i tempi di arresto. Il test esegue cinque letture, riporta quella col percorso più breve e il relativo tempo di andata e ritorno. Controlla con un marcatore sintetico anche il database, le preferenze e i log del solo UID QA.
+La prima imposta un livello di partenza inferiore al massimo, esegue un ciclo del motore e confronta ogni canale e il mute dopo lo stop. Un blocco finale ripristina lo stato precedente alla prova. La seconda esegue un servizio temporaneo isolato con le sole socket AF_UNIX, verifica il riavvio e due stop tramite CLI, uno selettivo e uno generale. La terza usa il package QA e un relay TLS temporaneo su `127.0.0.1`, collegato al telefono tramite il solo inoltro ADB. Il processo di test accetta il certificato effimero e verifica il nome dell'host. La configurazione di fiducia del sistema non cambia. I token sintetici e l'archivio di prova sono indipendenti dai profili d'uso. Questo controllo non misura la latenza su Internet tra reti diverse. Per stimare il ritardo separa l'offset fra gli orologi dalla differenza fra i tempi di arresto. Il test esegue cinque letture, riporta quella col percorso più breve e il relativo tempo di andata e ritorno. Il test Android cerca un marcatore sintetico nel database, nei file ausiliari presenti, nelle preferenze e nei log del solo UID QA. I contenuti rimangono sul telefono. Una riga di controllo verifica la disponibilità del log. Il risultato aggregato è identificato da `QA_PRIVATE_SCAN_OK`.
 
 ## Matrice di accettazione
 
