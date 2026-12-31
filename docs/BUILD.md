@@ -23,6 +23,8 @@ python3 ci/companion_archive.py
 
 Per ricostruire le varianti Android isolate, esegui separatamente `./gradlew --no-daemon -PisolatedDeviceChecks=true :app:assembleDebug :app:assembleDebugAndroidTest :sample:assembleDebug :sample:assembleDebugAndroidTest`. L'output finisce in `app/build/isolated/outputs/apk` e `sample/build/isolated/outputs/apk`. La CI esegue anche Ruff con wheel Linux vincolata da hash, verifica delle unità systemd, analisi degli script di installazione, Gitleaks sull'albero e su tutta la cronologia raggiungibile, e verifica delle firme di prova con apksigner.
 
+Per ogni coppia app–test, [android_pair.py](../ci/android_pair.py) verifica con `apksigner` un solo certificato e la stessa impronta per entrambi i file. Con `aapt2` controlla package, AndroidJUnitRunner e destinatario della strumentazione. Le coppie riguardano il pacchetto debug ordinario, la variante QA e il suo client di esempio. Per l'anteprima viene verificata l'assenza del flag di debug. Il controllo di allineamento copre l'APK senza firma e quello di anteprima. Le verifiche sui pacchetti non eseguono i test strumentali.
+
 | Artifact della CI | Contenuto |
 | --- | --- |
 | AlarmsEverywhere | Anteprima firmata senza debug e digest dei cinque APK principali |
@@ -35,9 +37,15 @@ Per ricostruire le varianti Android isolate, esegui separatamente `./gradlew --n
 
 Gli artifact sono temporanei. Gli asset delle [release](https://github.com/gernalix/Sveglia/releases) restano associati al tag. Le immagini sono rendering offscreen in JVM su dati sintetici. Nessun emulatore o dispositivo personale è impiegato nella CI.
 
+## Lettura del report lint
+
+Il job Android fallisce sugli errori lint. Il file `app/build/reports/lint-results-debug.txt` dell'artifact Prove elenca anche gli avvisi. Sono visibili le segnalazioni di aggiornamento di SDK e dipendenze. Prima di Android 14 il percorso delle password è Autofill, senza il pulsante Credential Manager. Il provider è esportato per contratto e controlla UID, package, firma, autorizzazione e proprietario con test dedicati. Il repository usa il contesto dell'applicazione. Le scritture sincrone del registro Direct Boot e delle credenziali verificano l'esito di `commit()` prima di proseguire.
+
 ## Verifica e firma privata
 
-Per confrontare una ricompilazione usa il file release non firmato. La CI crea una nuova chiave effimera per firmare l'anteprima a partire dalla release non firmata e confronta l'impronta risultante. Non salva il keystore. Le build debug hanno certificati temporanei diversi tra job o esecuzioni. L'archivio Fedora viene scritto in ordine deterministico, con timestamp, modalità e proprietari normalizzati. Una catena di compilazione diversa può cambiare i byte degli APK. Confronta gli hash prima di dichiarare riproducibilità binaria.
+Per confrontare una ricompilazione usa il file release non firmato dello stesso commit. Android Gradle Plugin include lo SHA Git in `META-INF/version-control-info.textproto`, quindi anche un commit di sola documentazione può cambiare il digest. [verify_release.py](../ci/verify_release.py) esige che la revisione inclusa corrisponda esattamente a quella della CI e confronta ogni file del pacchetto sorgente con il corrispondente nell'anteprima. Consente solo i tre eventuali file di firma JAR aggiuntivi. Per ripetere il controllo passando i file pubblicati, dal checkout del tag usa `python3 ci/verify_release.py "$(git rev-parse HEAD)" AlarmsEverywhere-unsigned.apk AlarmsEverywhere-preview.apk`. Verifica anche la firma con `apksigner`.
+
+La CI crea una nuova chiave effimera per firmare l'anteprima a partire dalla release non firmata e confronta l'impronta risultante. Non salva il keystore. Le build debug hanno certificati temporanei diversi tra job o esecuzioni. L'archivio Fedora viene scritto in ordine deterministico, con timestamp, modalità e proprietari normalizzati. Una catena di compilazione diversa può cambiare i byte degli APK. Confronta gli hash prima di dichiarare riproducibilità binaria.
 
 Per un rilascio privato duraturo conserva in modo sicuro una chiave dedicata e il materiale per il ripristino. Gestisci le password con 1Password. Non passarle come argomenti o variabili d'ambiente. Usa i prompt interattivi del firmatario in un terminale privato.
 

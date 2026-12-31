@@ -36,12 +36,19 @@ def wait_until(db, key):
 def failed(db, key, subject, target, operation, code, at):
     previous = db.execute("SELECT count,alerted FROM failures WHERE id=?", (key,)).fetchone()
     count, sent = (previous[0] + 1, previous[1]) if previous else (1, 0)
-    retry = at + retry_delay(count, int(setting(db, "retry", "5")))
+    delay = retry_delay(count, int(setting(db, "retry", "5")))
+    retry = at + (min(30000, delay) if key.startswith("audio:") else delay)
     db.execute("INSERT INTO attempts(operation,attempt,at,code) VALUES(?,?,?,?)", (key, count, at, code))
     if (count >= int(setting(db, "threshold", "3")) and not sent
             and setting(db, "telegram") == "1"):
-        message = (f"Alarms Everywhere · {subject}\nDispositivo: {target}\nOperazione: {operation}\n"
-                   f"Tentativi: {count} · {code}\nModifica non confermata. Controlla il dispositivo e la connessione.")
+        impact = {
+            "riproduzione": "Allarme attivo senza audio confermato. Controlla l'uscita e PipeWire.",
+            "stop": "La sveglia potrebbe suonare ancora. Controlla il telefono.",
+            "riconciliazione Calendar": "Orari locali forse obsoleti. Controlla accesso a Calendar e rete.",
+            "ricezione arresti e modifiche": "Arresti e modifiche in ritardo. Controlla relay e rete.",
+        }.get(operation, "Modifica non confermata. Controlla il dispositivo e la connessione.")
+        message = (f"Alarms Everywhere · {subject}\n{target} · {operation}\n"
+                   f"Tentativi {count} · {code}\n{impact}")
         db.execute("INSERT OR IGNORE INTO alerts(id,message) VALUES(?,?)", (key, message))
         sent = 1
     db.execute("INSERT OR REPLACE INTO failures VALUES(?,?,?,?,?,?,?,?)",
@@ -56,7 +63,8 @@ def recovered(db, key, at):
     pending = db.execute("DELETE FROM alerts WHERE id=?", (key,)).rowcount
     if not pending and previous["alerted"] and setting(db, "recovery") == "1":
         db.execute("INSERT OR IGNORE INTO alerts(id,message) VALUES(?,?)",
-                   (f"ok-{key}-{at}", f"Alarms Everywhere · {previous['subject']} · {previous['target']} di nuovo sincronizzato"))
+                   (f"ok-{key}-{at}", f"Alarms Everywhere · {previous['subject']} · {previous['target']} · "
+                    + ("riproduzione ripristinata" if key.startswith("audio:") else "sincronizzazione ripristinata")))
     db.execute("DELETE FROM failures WHERE id=?", (key,))
 
 
@@ -78,6 +86,17 @@ def send_alert(db, at, post=request):
         with db:
             db.execute("DELETE FROM alerts WHERE id=?", (row["id"],))
             set_option(db, "alert_after", at + 60000)
+
+
+def alert_loop(path, exiting: threading.Event):
+    """Un invio lento non deve rallentare né gli arresti remoti né il ciclo audio."""
+    with closing(open_db(path)) as db:
+        while not exiting.is_set():
+            try:
+                send_alert(db, now_ms())
+            except Exception:
+                db.rollback()
+            exiting.wait(1)
 
 
 def pull_calendar(db, info, feed, at):
@@ -208,8 +227,6 @@ def network_loop(path, exiting: threading.Event, calendar=False):
                     if (at >= next_check or urgent or (active and next_check > at + 2000)):
                         more = exchange(db, at)
                         next_check = at if more else at + (2000 if active else 15000)
-                    if not active:
-                        send_alert(db, at)
             except Exception:
                 # Non includere nel journal eccezioni contenenti risposte o credenziali.
                 db.rollback()

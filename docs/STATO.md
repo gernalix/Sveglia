@@ -1,46 +1,31 @@
-# Stato della consegna
+# Alarms Everywhere · Stato delle verifiche
 
-- Responsabile del lavoro su `codex/sveglia` · Codex per gernalix
-- Base · repository nuovo, privo di ref preesistenti
-- Ambito · Android, companion, protocollo, backend, CI, test e documentazione in questo repository
-- Obiettivo · allarmi offline con propagazione verificabile e comandi circoscritti
-- Vincoli · runner pubblici standard gratuiti, dati sintetici, nessuna chiave di produzione in CI, nessun emulatore
-- Verificato · repository pubblico vuoto, nessuna release, PR o esecuzione pregressa
-- Completato · base della distribuzione e licenza
-- Da verificare · implementazione, pipeline, APK, installazioni e hardware
+Consulta [l'ultima esecuzione su main](https://github.com/gernalix/Sveglia/actions/workflows/verify.yml?query=branch%3Amain) e le [release](https://github.com/gernalix/Sveglia/releases) per associare un pacchetto al commit e ai risultati effettivi. Le build precedenti danno evidenza per il loro codice. Un APK di collaudo installato non viene aggiornato automaticamente.
 
-Prossimo passo · costruire il primo candidato eseguibile e verificare la pipeline pubblica.
+## Componenti disponibili
 
-## Contratti condivisi
+| Componente | Include | Verifica ulteriore per l'uso personale |
+| --- | --- | --- |
+| Android | Agenda, creazione manuale, regole ed eccezioni, storico e telemetria, servizio audio, ripristino Direct Boot, integrazione con altre app | Permessi, impostazioni di sistema, firma stabile e prove a telefono bloccato |
+| Calendar | Consenso Google, selezione, paginazione e delta, lettura delle serie, PATCH con ETag, archivio in sola lettura e risoluzione dei conflitti | Client OAuth corrispondenti alle installazioni e calendario di prova |
+| Fedora | Servizio utente systemd, archivio SQLite, selezione uscita PipeWire, arresto locale e remoto, installer e rimozione | Installazione esplicita nella sessione desktop, configurazione dei servizi desiderati |
+| Relay | Server HTTPS, autenticazione, revoca, revisioni, ricevute, code, backoff e arresto | Ambiente isolato. Nessun servizio raggiungibile da Internet viene attivato dal progetto |
+| Band | API allarmi di Gadgetbridge, titoli riservati, orizzonte civile e riconciliazione | Abilitazione, verifica degli slot e conferma fisica sul modello e firmware effettivi |
+| Credenziali e avvisi | SecureCredentialField, Keystore, portachiavi, lettore 1Password, Telegram con soglia e deduplicazione | Accesso di test associato, bot e destinazione autorizzata |
 
-Base iniziale `108d6a1`. Il primo controllo su [b177732](https://github.com/gernalix/Sveglia/actions/runs/52917729487) ha completato compilazione, test iniziali, lint, controlli Python e ricerca di segreti. La distribuzione APK era intenzionalmente esclusa in assenza della schermata iniziale.
+## Evidenze automatiche
 
-Sono stati aggiunti regole, identità, gestione delle pagine Calendar, OAuth desktop e relay HTTPS. Prossimo passo · collegare gli archivi locali e i servizi di attivazione, poi verificare le prove complete.
+La [build e67f8e8](https://github.com/gernalix/Sveglia/actions/runs/52932100298) ha superato tutti e quattro i job su runner pubblici standard Ubuntu 24.04. Sono passati 28 test JVM dell'app, 10 del nucleo Kotlin e 31 test Python. Lint Android ha restituito zero errori e 21 avvisi, descritti nella [guida alle build](BUILD.md). I conteggi per le revisioni successive sono riportati nelle rispettive esecuzioni.
 
-## Companion
+- I test Android coprono le migrazioni Room, la logica di pianificazione, le autorizzazioni per chiamante, gli intent Gadgetbridge, i dati sensibili e le transizioni fra coda, telemetria e storico. Le immagini del README sono quattro dei nove rendering sintetici della [build fb6133a](https://github.com/gernalix/Sveglia/actions/runs/52931585035).
+- I test Python coprono l'archivio e le migrazioni, Calendar, audio, coda e notifiche, un relay TLS su loopback, revoca e idempotenza, provisioning, installazione, aggiornamento e ritorno alla versione precedente. I test su Ubuntu usano dipendenze simulate dove servirebbe una vera sessione audio Fedora.
+- La pipeline verifica wrapper e privilegi, analizza i sorgenti, cerca segreti nei file e nella storia raggiungibile e verifica pacchetti, destinazioni delle suite e certificati. La chiave temporanea di anteprima non viene pubblicata né conservata.
+- La generazione degli APK per dispositivi fisici non avvia un emulatore, non esegue le prove sul dispositivo e non attesta alcun comportamento del firmware.
 
-Il controllo [c0a0381](https://github.com/gernalix/Sveglia/actions/runs/52918598301) ha convalidato il nucleo Android e rilevato una fixture Python con un tipo errato. Corretto il test senza allargare lo schema di rete. Aggiunti archivio XDG, sincronizzazione, audio, CLI e unità utente. Prossimo passo · verificare il companion e collegare l'interfaccia Android ai servizi.
+## Evidenze fisiche e limiti
 
-## Alarms Everywhere
+Le prove hardware hanno utilizzato le build [f65c3d4](https://github.com/gernalix/Sveglia/actions/runs/52922769629) e [35ef8d3](https://github.com/gernalix/Sveglia/actions/runs/52925484219), con configurazioni e dati di prova. Sono stati osservati avvio del player Android a schermo spento, filtro Solo sveglie, rete esclusa per l'app, Keystore, semantica dei campi, rifiuto delle chiamate prive di consenso e comparsa del gestore di credenziali. Sul desktop sono stati verificati riproduzione, passaggio al volume nominale, ripristino dei singoli canali, allarmi sovrapposti e riavvio del servizio senza rete. Nella prova in coppia entrambi i client hanno eseguito lo stesso allarme e il telefono ha fermato la riproduzione sul computer tramite un relay TLS temporaneo. Orologi diversi producono scarti anche con una scadenza identica.
 
-Nome pubblico aggiornato. Identificativo Android, remote e comando del companion restano stabili. La CI [c76f0e8](https://github.com/gernalix/Sveglia/actions/runs/52919609032) ha superato i tre job per il primo archivio Room. I controlli successivi hanno evidenziato una conversione Kotlin tra moduli e un'ipotesi sul numero di suggerimenti Autofill, entrambe corrette. Il candidato ora include UI, servizi, API, sincronizzazione e controlli su dispositivo separati. Prossimo passo · convalidare l'intero APK e la distribuzione.
+Restano da verificare su hardware l'installazione della versione finale con una firma mantenuta nel tempo, schermo intero bloccato, riavvio completo, Doze forzato, il percorso positivo del client esterno, la compilazione di una credenziale effettivamente associata, le scritture su Calendar e la consegna Telegram. Non è stato programmato un bracciale in assenza di uno slot identificabile con certezza. La vibrazione e l'arresto sul dispositivo non si possono dedurre dall'invio di un broadcast.
 
-## Verifiche dell'interfaccia
-
-Il primo tentativo completo [b99bfbc](https://github.com/gernalix/Sveglia/actions/runs/52922129579) ha individuato l'inizializzazione mancante di WorkManager nel test JVM. Il client ora evita di richiedere un lavoro di rete quando la coda è vuota. Aggiunti test HTTPS isolati, client di esempio, archivio Fedora e rendering JVM sintetico. Prossimo passo · ispezionare risultati e pacchetti generati.
-
-## Primo APK completo
-
-La [build f65c3d4](https://github.com/gernalix/Sveglia/actions/runs/52922769629) ha completato i tre job, 17 test JVM e 18 Python. Verificati i digest degli artifact, la firma dei tre APK di prova e i rendering delle sei sezioni. La prima esecuzione fisica ha evidenziato la necessità di Espresso 3.7 su Android 17 e un caso senza suggerimenti Autofill. Prossimo passo · convalidare gli aggiornamenti su un pacchetto QA isolato e verificare la propagazione degli arresti con dati effimeri.
-
-Il run [7f2afb2](https://github.com/gernalix/Sveglia/actions/runs/52924795263) ha ricevuto HTTP 429 dal mirror Maven scaricando Android 11 per Robolectric. Configurata l’origine Maven Central e separata la produzione degli APK QA dalle verifiche JVM. Prossimo passo · convalidare entrambe le build e i test su hardware con consenso.
-
-## Verifica su hardware
-
-I quattro job della [build 35ef8d3](https://github.com/gernalix/Sveglia/actions/runs/52925484219) hanno completato 21 test JVM e 19 Python. Il pacchetto QA ha superato i test strumentali Keystore e Compose. Provati sul sistema reale schermo spento, filtro Solo sveglie, rete esclusa per l'app, due processi collegati tramite relay locale effimero e ripristino audio dopo stop remoto. La prova in coppia distingue lo scarto degli orologi dalla latenza. Aggiunto controllo del servizio senza rete con due sveglie sovrapposte.
-
-La comparsa del gestore delle credenziali è stata osservata. Restano da verificare la compilazione di una voce associata, i permessi positivi del client con interazione reale, la programmazione e la vibrazione sul bracciale, Calendar con account e Telegram con destinazione autorizzata. Prossimo passo · verificare percorso di provisioning, firma, pacchetti e regressioni.
-
-## Anteprima firmata e migrazione
-
-La pipeline ha registrato un limite di Maven Central e una lettura concorrente di uno schema in generazione. Le piattaforme di test JVM ora usano impronte SHA-512 verificate e il generatore Room è serializzato tra le varianti. La [build 03a9621](https://github.com/gernalix/Sveglia/actions/runs/52929599844) ha superato i quattro job, 27 test JVM e 25 Python e ha firmato l'anteprima senza debug con un certificato temporaneo. Lo schema 3 conserva lo storico, la regola di origine e le sveglie disattivate. Il servizio riconosce separatamente una mancata riproduzione e una successiva ripresa.
+Il [protocollo di collaudo](COLLAUDO.md) descrive come raccogliere le evidenze mancanti senza confondere una richiesta, la programmazione e l'attivazione osservata.

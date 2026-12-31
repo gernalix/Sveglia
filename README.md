@@ -6,6 +6,15 @@ Programma una sveglia sul telefono, collegala a un evento di Google Calendar o a
 
 Una visita alle 10 può avere una sveglia alle 8 su tutti i dispositivi e una seconda alle 9:30 solo sul telefono. Se sposti l'appuntamento, gli orari vengono ricalcolati dopo la sincronizzazione. I dispositivi eseguono in locale gli allarmi che hanno già ricevuto.
 
+<p align="center">
+  <img src="docs/images/agenda.png" alt="Agenda e prossima sveglia" width="23%">
+  <img src="docs/images/events.png" alt="Eventi con orari delle sveglie" width="23%">
+  <img src="docs/images/rules.png" alt="Regole automatiche ed esclusioni" width="23%">
+  <img src="docs/images/history-night.png" alt="Storico in tema scuro" width="23%">
+</p>
+
+<sub>Anteprime Android generate dalla suite JVM con dati sintetici.</sub>
+
 ## Primo avvio
 
 1. Scarica da [Releases](https://github.com/gernalix/Sveglia/releases) il pacchetto di anteprima firmato `AlarmsEverywhere-preview.apk` e `SHA256SUMS`. Verifica i file con `sha256sum --check --ignore-missing SHA256SUMS`. Per installarlo usa un dispositivo Android 9 o successivo e un metodo consentito dalle protezioni attive.

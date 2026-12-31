@@ -21,7 +21,7 @@ from companion.storage import (
     set_option,
     stop,
 )
-from companion.sync import apply_entry, exchange, failed, pull_calendar, recovered, send_alert
+from companion.sync import alert_loop, apply_entry, exchange, failed, pull_calendar, recovered, send_alert
 
 
 class Driver:
@@ -197,6 +197,78 @@ class CompanionTests(unittest.TestCase):
             restored.play("second", {})
         self.assertFalse(self.driver.open)
         self.assertEqual(2, len(self.driver.restored))
+
+    def test_audio_missing_alert_while_active_then_restart(self):
+        db = self.db
+        with db:
+            for name in ("telegram", "recovery", "threshold"):
+                set_option(db, name, 1)
+            set_option(db, "retry", 600)
+            apply_config(db, "manual:a", 1, manual("a", 5000))
+            replan(db, 1000)
+        self.driver.fail = True
+        self.engine.tick(5000)
+        self.assertEqual(35000, db.execute("SELECT next_try FROM failures").fetchone()[0])
+        self.assertEqual(("failed", None), tuple(db.execute("SELECT outcome,started FROM history").fetchone()))
+        self.assertFalse(self.driver.open)
+        self.assertEqual("active", db.execute("SELECT state FROM schedule").fetchone()[0])
+        # Il worker usa una seconda connessione e un trasporto sintetico.
+        event = Mock()
+        event.is_set.side_effect = [False, True]
+        post = Mock(return_value={"ok": True})
+        with patch("companion.sync.vault.get", return_value="placeholder"), patch(
+                "companion.sync.send_alert", side_effect=lambda conn, _: send_alert(conn, 5100, post)):
+            alert_loop(self.path, event)
+        post.assert_called_once()
+        self.assertIn("PipeWire", post.call_args.kwargs["body"]["text"])
+        self.assertNotIn("placeholder", post.call_args.kwargs["body"]["text"])
+        self.driver.fail = False
+        engine = Engine(db, self.driver, Mock(check=lambda _: []))
+        engine.tick(6000)
+        self.assertEqual((6000, "AUDIO_RIPRISTINATO", "fired"), tuple(db.execute(
+            "SELECT started,error,outcome FROM history").fetchone()))
+        self.assertIn("riproduzione ripristinata", db.execute("SELECT message FROM alerts").fetchone()[0])
+        self.assertEqual(0, db.execute("SELECT count(*) FROM failures").fetchone()[0])
+        engine.close()
+        self.assertEqual(self.driver.saved, self.driver.restored[-1])
+
+    def test_stop_with_unavailable_audio_clears_incident(self):
+        db = self.db
+        with db:
+            for name in ("telegram", "recovery", "threshold"):
+                set_option(db, name, 1)
+            apply_config(db, "manual:a", 1, manual("a", 5000))
+            replan(db, 1000)
+        self.driver.fail = True
+        self.engine.tick(5000)
+        run = db.execute("SELECT run FROM schedule").fetchone()[0]
+        self.assertIsNotNone(db.execute("SELECT 1 FROM alerts").fetchone())
+        with db:
+            stop(db, run, "fedora", 5500)
+        self.engine.tick(5600)
+        self.assertFalse(self.engine.waiting)
+        self.assertIsNone(db.execute("SELECT 1 FROM alerts").fetchone())
+        self.assertIsNone(db.execute("SELECT 1 FROM failures").fetchone())
+        self.assertEqual((None, 5500, "AUDIO"), tuple(db.execute("SELECT started,stopped,error FROM history").fetchone()))
+        self.assertIsNone(db.execute("SELECT 1 FROM telemetry WHERE state='fired'").fetchone())
+
+    def test_audio_dropout_does_not_replace_first_start(self):
+        db = self.db
+        with db:
+            apply_config(db, "manual:a", 1, manual("a", 5000))
+            replan(db, 1000)
+        self.engine.tick(5000)
+        player = next(iter(self.engine.audio.players.values()))
+        player.poll = Mock(return_value=1)
+        player.returncode = 1
+        self.engine.tick(6300)
+        self.assertFalse(self.driver.open)
+        self.engine.tick(11300)
+        self.assertEqual((5000, "fired", "AUDIO_RIPRISTINATO"), tuple(db.execute(
+            "SELECT started,outcome,error FROM history").fetchone()))
+        self.assertEqual(["scheduled", "fired", "failed", "fired"],
+                         [r[0] for r in db.execute("SELECT state FROM telemetry ORDER BY rowid")])
+        self.engine.close()
 
     def test_restore_raw_channels(self):
         driver = PipeWire()

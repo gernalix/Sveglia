@@ -56,6 +56,8 @@ Il browser di sistema completa OAuth con PKCE e ritorno su loopback. Il token di
 
 Prima della riproduzione il servizio salva nome dell'uscita, livelli interi per canale e mute in una transazione SQLite. Usa il livello nominale 65536 e riproduce con `pw-play`. L'intensità configurata riduce il flusso della singola sveglia. Al termine dell'ultima sveglia ripristina i livelli originali e verifica la rilettura. Il ripristino riguarda anche eventuali livelli iniziali amplificati. Un intervento manuale sul mixer durante la sveglia può essere sostituito dal ripristino. Il servizio non modifica la scelta dell'uscita predefinita. Il suono Sistema su Fedora è un segnale integrato.
 
+Se la riproduzione fallisce, il servizio conserva la sveglia attiva e riprova con attesa crescente fino a 30 secondi. Lo storico conserva il primo avvio riuscito e segnala eventuali interruzioni e riprese. La coda Telegram ha un proprio ciclo di invio, così un problema persistente può essere segnalato anche durante l'allarme. L'arresto esplicito senza ripresa annulla l'avviso pendente e non genera un falso messaggio di ripristino.
+
 Il database e i file audio risiedono sotto `$XDG_DATA_HOME/sveglia` (predefinito `~/.local/share/sveglia`). Usa cifratura del disco e backup privati. Il database SQLite contiene informazioni sugli eventi e dati sul funzionamento, non le credenziali. Il riavvio del servizio recupera gli stati pendenti. Un arresto improvviso del computer può rimandare il ripristino al login successivo. Non è previsto il risveglio da sospensione o ibernazione. Un computer spento o privo di sessione audio non può suonare. Al rientro, entro 15 minuti una sveglia pendente può ancora scattare, oltre questa soglia viene registrata come mancata.
 
 ## Disinstallazione

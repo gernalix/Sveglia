@@ -95,6 +95,7 @@ jobs:
           cp sample/build/outputs/apk/debug/sample-debug.apk dist/Client-demo.apk
           buildtools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           python3 -m ci.sign_preview "$buildtools/apksigner"
+          python3 ci/verify_release.py "$GITHUB_SHA" dist/AlarmsEverywhere-unsigned.apk dist/AlarmsEverywhere-preview.apk
           python3 ci/android_pair.py "$buildtools" io.github.gernalix.sveglia dist/AlarmsEverywhere-debug.apk dist/AlarmsEverywhere-tests.apk
           "$buildtools/zipalign" -c -P 16 4 dist/AlarmsEverywhere-unsigned.apk
           "$buildtools/zipalign" -c -P 16 4 dist/AlarmsEverywhere-preview.apk
