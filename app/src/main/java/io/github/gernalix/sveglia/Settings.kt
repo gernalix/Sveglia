@@ -6,7 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
 private fun Ui.openSystem(action: String, packageUri: Boolean = false) {
     val context = repo.context
     val intent = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    if (packageUri) intent.data = Uri.parse("package:" + context.packageName)
+    if (packageUri) intent.data = ("package:" + context.packageName).toUri()
     if (action == Settings.ACTION_APP_NOTIFICATION_SETTINGS) intent.putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
     runCatching { context.startActivity(intent) }.onFailure { tell("Impostazione non disponibile su questo dispositivo") }
 }
@@ -122,7 +122,7 @@ fun LazyListScope.settings(ui: Ui, data: Snapshot, issues: List<String>, authori
                     null -> "stato non disponibile"
                 }, style = type.bodyMedium)
             }
-            AlarmVolume(context)
+            AlarmVolume(context, issues)
         }
     }
     item {
@@ -173,10 +173,10 @@ fun LazyListScope.settings(ui: Ui, data: Snapshot, issues: List<String>, authori
 }
 
 @Composable
-private fun AlarmVolume(context: Context) {
+private fun AlarmVolume(context: Context, issues: List<String>) {
     val audio = context.getSystemService(AudioManager::class.java)
     val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
-    var level by remember { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_ALARM).toFloat()) }
+    var level by remember(issues) { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_ALARM).toFloat()) }
     Text("Volume sveglie Android · ${level.roundToInt()}/$max", style = type.labelLarge)
     if (max > 0) Slider(value = level, onValueChange = { level = it }, valueRange = 0f..max.toFloat(),
         steps = (max - 1).coerceAtLeast(0), onValueChangeFinished = {

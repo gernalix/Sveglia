@@ -30,6 +30,7 @@ import androidx.credentials.GetPasswordOption
 import androidx.credentials.PasswordCredential
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.NoCredentialException
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -74,6 +75,7 @@ fun SecureCredentialField(label: String, onValueChange: (String) -> Unit, modifi
     var field by remember { mutableStateOf<EditText?>(null) }
     var providerMissing by remember { mutableStateOf(false) }
     var noSuggestions by remember { mutableStateOf(false) }
+    var noAssociatedLogin by remember { mutableStateOf(false) }
     var looking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     DisposableEffect(field) {
@@ -127,6 +129,7 @@ fun SecureCredentialField(label: String, onValueChange: (String) -> Unit, modifi
             TextButton(enabled = field != null && !looking, onClick = {
                 val input = field ?: return@TextButton
                 val host = input.context
+                noAssociatedLogin = false
                 looking = true
                 scope.launch {
                     try {
@@ -141,6 +144,8 @@ fun SecureCredentialField(label: String, onValueChange: (String) -> Unit, modifi
                         }
                     } catch (_: GetCredentialCancellationException) {
                         // La chiusura del selettore lascia invariato il campo.
+                    } catch (_: NoCredentialException) {
+                        noAssociatedLogin = true
                     } catch (_: GetCredentialException) {
                         noSuggestions = true
                     } catch (_: RuntimeException) {
@@ -151,7 +156,9 @@ fun SecureCredentialField(label: String, onValueChange: (String) -> Unit, modifi
                 }
             }) { Text("Cerca negli accessi associati") }
         }
-        if (noSuggestions) Text("Nessun suggerimento disponibile. Verifica nel gestore i suggerimenti per la tastiera o il menu a discesa e l’associazione con questa app.",
+        if (noAssociatedLogin) Text("Nessuna password associata a questa app. Prova la chiave per cercare un’altra voce con Autofill.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        else if (noSuggestions) Text("Nessun suggerimento disponibile. Verifica nel gestore i suggerimenti per la tastiera o il menu a discesa e l’associazione con questa app.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         if (providerMissing) Text("Scegli un servizio di compilazione automatica nelle impostazioni Android.",
             color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)

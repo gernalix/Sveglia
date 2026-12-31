@@ -1,6 +1,6 @@
 # Alarms Everywhere su Fedora
 
-Il companion funziona nella sessione systemd dell'utente. Non ha un'interfaccia grafica da mantenere aperta. Sono sufficienti Python 3.11 o successivo, PipeWire con compatibilità PulseAudio, `pw-play`, `pactl`, Secret Service e `secret-tool`. Per le azioni desktop usa `notify-send`. Per il provisioning usa la CLI ufficiale `op` con 1Password già configurato.
+Il companion funziona nella sessione systemd dell'utente. Non ha un'interfaccia grafica da mantenere aperta. Sono sufficienti Python 3.11 o successivo, PipeWire con compatibilità PulseAudio, `pw-play`, `pactl`, Secret Service e `secret-tool`. Per le azioni desktop usa `notify-send`. Per il provisioning usa il lettore di 1Password configurato sul tuo host oppure, nelle installazioni autonome, la CLI ufficiale `op`.
 
 ## Installazione
 
@@ -31,7 +31,7 @@ Avvia `sveglia setup` per l'interfaccia testuale. È possibile cambiare un campo
 | `sveglia set device ID` | Identificativo registrato sul relay per il ruolo fedora |
 | `sveglia set endpoint https://relay.example.invalid` | Esempio non operativo, sostituire con l'URL HTTPS del proprio relay |
 
-Per ogni credenziale usa `sveglia provision CAMPO`. Alla richiesta inserisci soltanto il riferimento `op://...` all'elemento di 1Password. Non inserire il valore in chiaro nella shell. Il comando legge il segreto con `op read` e lo consegna a Secret Service su stdin. Campi ammessi: `client_id`, `client_secret`, `device_token`, `bot_token`, `chat_id`. Il servizio non ha bisogno di accedere alla sessione 1Password mentre suona. Il portachiavi può richiedere lo sblocco dopo il login.
+Per ogni credenziale usa `sveglia provision CAMPO`. Alla richiesta inserisci il riferimento autorizzato `NOME/CAMPO` del [lettore 1Password](CREDENZIALI.md#lettore-1password-su-fedora). Per installazioni autonome puoi scegliere un riferimento `op://...` a un singolo campo. Non inserire il valore in chiaro nella shell. I campi ammessi sono `client_id`, `client_secret`, `device_token`, `bot_token`, `chat_id`. Il servizio audio opera anche se il gestore non è raggiungibile. Il portachiavi può richiedere lo sblocco dopo il login.
 
 Per Google abilita Calendar API in un progetto Google Cloud e crea un client OAuth **App desktop**. Predisponi client ID e client secret in 1Password. Poi esegui i passaggi seguenti.
 

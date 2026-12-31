@@ -37,14 +37,15 @@ Prima di scollegare la rete, considera che il debug wireless può interrompersi.
 
 ## Companion e collegamento isolato
 
-Dal checkout sul computer con gli strumenti Fedora, OpenSSL, `pw-dump` e ADB, avvia le due prove separatamente. Entrambe portano l'uscita al **100%**. Esegui solo con l'utente presente, l'uscita appropriata e nessun altro flusso attivo.
+Dal checkout sul computer con gli strumenti Fedora, OpenSSL, `pw-dump` e ADB, avvia le prove separatamente. Tutte portano l'uscita al **100%**. Esegui solo con l'utente presente, l'uscita appropriata e nessun altro flusso attivo.
 
 ```sh
 python3 -m tools.fedora_acceptance --confirm-audible
+python3 -m tools.service_acceptance --confirm-audible
 python3 -m tools.paired_acceptance --confirm-audible
 ```
 
-La prima imposta un livello di partenza inferiore al massimo, esegue un ciclo del motore e confronta ogni canale e il mute dopo lo stop. Un blocco finale ripristina lo stato precedente alla prova. La seconda usa il package QA e un relay TLS temporaneo su `127.0.0.1`, collegato al telefono tramite il solo inoltro ADB. Il processo di test accetta il certificato effimero e verifica il nome dell'host. La configurazione di fiducia del sistema non cambia. I token sintetici e l'archivio di prova sono indipendenti dai profili d'uso. Questo controllo non misura la latenza su Internet tra reti diverse.
+La prima imposta un livello di partenza inferiore al massimo, esegue un ciclo del motore e confronta ogni canale e il mute dopo lo stop. Un blocco finale ripristina lo stato precedente alla prova. La seconda esegue un servizio temporaneo isolato con le sole socket AF_UNIX, verifica il riavvio e due stop tramite CLI, uno selettivo e uno generale. La terza usa il package QA e un relay TLS temporaneo su `127.0.0.1`, collegato al telefono tramite il solo inoltro ADB. Il processo di test accetta il certificato effimero e verifica il nome dell'host. La configurazione di fiducia del sistema non cambia. I token sintetici e l'archivio di prova sono indipendenti dai profili d'uso. Questo controllo non misura la latenza su Internet tra reti diverse. Per stimare il ritardo separa l'offset fra gli orologi dalla differenza fra i tempi di arresto. Il test esegue cinque letture, riporta quella col percorso più breve e il relativo tempo di andata e ritorno. Controlla con un marcatore sintetico anche il database, le preferenze e i log del solo UID QA.
 
 ## Matrice di accettazione
 

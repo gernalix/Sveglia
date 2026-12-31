@@ -85,15 +85,19 @@ jobs:
       - name: Controlla APK e firma di prova
         run: |
           git diff --exit-code -- app/schemas
+          test -z "$(git status --porcelain -- app/schemas)"
           mkdir -p dist
           cp app/build/outputs/apk/debug/app-debug.apk dist/AlarmsEverywhere-debug.apk
           cp app/build/outputs/apk/release/app-release-unsigned.apk dist/AlarmsEverywhere-unsigned.apk
           cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk dist/AlarmsEverywhere-tests.apk
           cp sample/build/outputs/apk/debug/sample-debug.apk dist/Client-demo.apk
-          cd dist
           buildtools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          python3 -m ci.sign_preview "$buildtools/apksigner"
+          cd dist
+          "$buildtools/apksigner" verify --print-certs AlarmsEverywhere-preview.apk
           "$buildtools/apksigner" verify --print-certs AlarmsEverywhere-debug.apk
           "$buildtools/apksigner" verify AlarmsEverywhere-tests.apk
+          "$buildtools/apksigner" verify Client-demo.apk
           sha256sum *.apk | tee SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request' && hashFiles('dist/*.apk') != ''
@@ -101,6 +105,7 @@ jobs:
           name: AlarmsEverywhere-${{ github.sha }}
           path: |
             dist/AlarmsEverywhere-debug.apk
+            dist/AlarmsEverywhere-preview.apk
             dist/SHA256SUMS
           if-no-files-found: error
           retention-days: 14
@@ -151,7 +156,12 @@ jobs:
           add-job-summary: 'never'
       - name: Compila variante isolata per dispositivi fisici
         if: github.event_name != 'pull_request'
-        run: ./gradlew --no-daemon --console=plain -PisolatedDeviceChecks=true :app:assembleDebug :app:assembleDebugAndroidTest
+        run: |
+          sha256sum --check ci/wrapper.sha256
+          ./gradlew --no-daemon --console=plain -PisolatedDeviceChecks=true :app:assembleDebug :app:assembleDebugAndroidTest
+          buildtools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$buildtools/apksigner" verify app/build/isolated/outputs/apk/debug/app-debug.apk
+          "$buildtools/apksigner" verify app/build/isolated/outputs/apk/androidTest/debug/app-debug-androidTest.apk
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:

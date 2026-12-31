@@ -2,7 +2,13 @@
 import re
 import subprocess
 
+from .reader import runtime_read
+
 FIELDS = {"client_id", "client_secret", "refresh_token", "device_token", "bot_token", "chat_id"}
+
+
+CONFIGURABLE = FIELDS - {"refresh_token"}
+REF_PREFIX = "ae-reference-v1:"
 
 
 def _attr(name):
@@ -23,6 +29,9 @@ def get(name):
     result = _run(["secret-tool", "lookup", *_attr(name)])
     if not result:
         raise RuntimeError("Credenziale mancante")
+    if name in CONFIGURABLE and result.startswith(REF_PREFIX):
+        ref, field = result.removeprefix(REF_PREFIX).split("/", 1)
+        return runtime_read(ref, field)[field]
     return result
 
 
@@ -37,6 +46,15 @@ def forget(name):
 
 
 def provision(name, reference):
-    if name == "refresh_token" or not reference.startswith("op://"):
-        raise ValueError("Usa un riferimento 1Password valido per una credenziale configurabile")
-    put(name, _run(["op", "read", reference], timeout=120))
+    if name not in CONFIGURABLE:
+        raise ValueError("Credenziale non configurabile")
+    if reference.startswith("op://"):
+        # Modalità autonoma scelta esplicitamente dall'utente, senza ripiego automatico.
+        value = _run(["op", "read", reference], timeout=120)
+        if value.startswith(REF_PREFIX):
+            raise ValueError("Valore non valido")
+        put(name, value)
+        return
+    ref, field = reference.split("/", 1)
+    runtime_read(ref, field)
+    put(name, REF_PREFIX + reference)

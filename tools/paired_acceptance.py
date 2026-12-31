@@ -62,6 +62,42 @@ def serve(stack, root):
     return server.server_port, encoded
 
 
+def check_files(cert):
+    """Cerca la sola stringa sintetica nell'area QA e nei log del suo UID. Non salva né stampa i contenuti."""
+    marker = stable_id("qa", cert).encode()
+    records = adb("shell", "cmd", "package", "list", "packages", "-U", QA).splitlines()
+    uid = next(r.partition(" uid:")[2] for r in records if r.startswith("package:" + QA + " uid:"))
+    assert uid.isdecimal()
+    checked = 0
+    for name in ("databases/sveglia.db", "databases/sveglia.db-wal", "shared_prefs/private-values.xml"):
+        data = subprocess.run(["adb", "exec-out", "run-as", QA, "cat", name], capture_output=True, timeout=8)
+        if name.endswith("-wal") and not data.stdout.startswith((bytes.fromhex("377f0682"), bytes.fromhex("377f0683"))):
+            continue
+        if name.endswith(".db"):
+            assert data.stdout.startswith(b"SQLite format 3")
+        if name.endswith(".xml"):
+            assert b"<map" in data.stdout
+        assert data.returncode == 0 and marker not in data.stdout
+        checked += 1
+    logs = subprocess.check_output(["adb", "exec-out", "logcat", "-d", "--uid=" + uid], timeout=10)
+    assert marker not in logs
+    print(json.dumps(dict(checked_files=checked, qa_log_available=bool(logs.strip()), plaintext_matches=0)))
+
+
+def clock_sample():
+    # L'istante sul telefono cade dentro la finestra locale del comando.
+    readings = []
+    for _ in range(5):
+        before = now_ms()
+        value = adb("shell", "date", "+%s%3N")
+        after = now_ms()
+        if value.isdigit() and len(value) == 13:
+            readings.append((after - before, int(value) - (before + after) // 2))
+    if not readings:
+        raise RuntimeError("Misura orologio non disponibile")
+    return min(readings)
+
+
 def run_trial(db, engine, cert, port):
     with db:
         set_option(db, "endpoint", f"https://127.0.0.1:{port}")
@@ -75,6 +111,7 @@ def run_trial(db, engine, cert, port):
                "io.github.gernalix.sveglia.AlarmAcceptance", "-e", "audible", "yes",
                "-e", "qaPort", str(port), "-e", "qaCertificate", cert,
                QA + ".test/androidx.test.runner.AndroidJUnitRunner"]
+    rtt, offset = clock_sample()
     player_seen = loud = False
     started = None
     deadline = time.monotonic() + 55
@@ -89,7 +126,7 @@ def run_trial(db, engine, cert, port):
                 age = time.monotonic() - started
                 if age > 5:
                     raise RuntimeError("Interruzione di sicurezza dopo 5 secondi")
-                if age > .16 and not player_seen:
+                if not player_seen:
                     player_seen = observe_player(next(iter(engine.audio.players.values())))
                     _, levels, mute = engine.audio.driver.snapshot(engine.audio.sink)
                     loud = not mute and all(v == NORMAL for v in levels.values())
@@ -108,9 +145,13 @@ def run_trial(db, engine, cert, port):
     states = {(r["device"], r["state"]) for r in db.execute("SELECT device,state FROM telemetry")}
     both = all((device, state) in states for device in ("android", "fedora") for state in ("fired", "stopped"))
     request = db.execute("SELECT requested FROM stops WHERE run=?", (entry["run"],)).fetchone()
+    check_files(cert)
+    mobile = db.execute("SELECT at FROM telemetry WHERE device='android' AND state='fired'").fetchone()
     print(json.dumps(dict(output_100=loud, player_running=player_seen, both_logged=both,
-                          stopped_by=entry["requested_by"], startup_ms=entry["started"] - entry["due"],
-                          remote_stop_ms=entry["stopped"] - request[0] if request else None,
+                          stopped_by=entry["requested_by"], desktop_start_ms=entry["started"] - entry["due"],
+                          clock_offset_ms=offset, sampling_rtt_ms=rtt,
+                          remote_stop_estimate_ms=entry["stopped"] - request[0] + offset if request else None,
+                          start_gap_estimate_ms=entry["started"] - mobile[0] + offset if mobile else None,
                           duration_ms=entry["stopped"] - entry["started"])))
     assert loud and player_seen and both and "OK (1 test)" in result
     assert entry["requested_by"] == "android" and entry["outcome"] == "stopped"

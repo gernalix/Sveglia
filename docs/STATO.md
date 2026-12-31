@@ -34,3 +34,9 @@ Il primo tentativo completo [b99bfbc](https://github.com/gernalix/Sveglia/action
 La [build f65c3d4](https://github.com/gernalix/Sveglia/actions/runs/52922769629) ha completato i tre job, 17 test JVM e 18 Python. Verificati i digest degli artifact, la firma dei tre APK di prova e i rendering delle sei sezioni. La prima esecuzione fisica ha evidenziato la necessità di Espresso 3.7 su Android 17 e un caso senza suggerimenti Autofill. Prossimo passo · convalidare gli aggiornamenti su un pacchetto QA isolato e verificare la propagazione degli arresti con dati effimeri.
 
 Il run [7f2afb2](https://github.com/gernalix/Sveglia/actions/runs/52924795263) ha ricevuto HTTP 429 dal mirror Maven scaricando Android 11 per Robolectric. Configurata l’origine Maven Central e separata la produzione degli APK QA dalle verifiche JVM. Prossimo passo · convalidare entrambe le build e i test su hardware con consenso.
+
+## Verifica su hardware
+
+I quattro job della [build 35ef8d3](https://github.com/gernalix/Sveglia/actions/runs/52925484219) hanno completato 21 test JVM e 19 Python. Il pacchetto QA ha superato i test strumentali Keystore e Compose. Provati sul sistema reale schermo spento, filtro Solo sveglie, rete esclusa per l'app, due processi collegati tramite relay locale effimero e ripristino audio dopo stop remoto. La prova in coppia distingue lo scarto degli orologi dalla latenza. Aggiunto controllo del servizio senza rete con due sveglie sovrapposte.
+
+La comparsa del gestore delle credenziali è stata osservata. Restano da verificare la compilazione di una voce associata, i permessi positivi del client con interazione reale, la programmazione e la vibrazione sul bracciale, Calendar con account e Telegram con destinazione autorizzata. Prossimo passo · verificare percorso di provisioning, firma, pacchetti e regressioni.

@@ -86,7 +86,7 @@ def setup(db):
             if value:
                 configure(db, name, value)
     for field in sorted(vault.FIELDS - {"refresh_token"}):
-        reference = input("Riferimento op:// per " + field + " (facoltativo) · ").strip()
+        reference = input("Riferimento 1Password NOME/CAMPO per " + field + " (facoltativo) · ").strip()
         if reference:
             vault.provision(field, reference)
 
@@ -114,6 +114,8 @@ def doctor(db):
     print("SQLite", db.execute("PRAGMA quick_check").fetchone()[0])
     for command in ("pw-play", "pactl", "secret-tool", "op", "notify-send"):
         print(command, "disponibile" if shutil.which(command) else "assente")
+    print("Lettore 1Password", "disponibile" if os.access(os.path.expanduser("~/.local/bin/op-runtime-read"), os.X_OK)
+          else "non configurato")
     try:
         _, channels, _ = PipeWire().snapshot(setting(db, "sink"))
         print("Uscita audio disponibile ·", len(channels), "canali")
@@ -134,7 +136,7 @@ def command(db, args):
     elif args.cmd == "setup":
         setup(db)
     elif args.cmd == "provision":
-        vault.provision(args.field, args.reference or input("Riferimento op:// · ").strip())
+        vault.provision(args.field, args.reference or input("Riferimento 1Password NOME/CAMPO · ").strip())
     elif args.cmd == "oauth":
         oauth.authorize()
     elif args.cmd == "logout":
