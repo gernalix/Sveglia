@@ -192,11 +192,9 @@ class Repository private constructor(val context: Context) {
             for (record in entries) {
                 val row = schedule(record.run)
                 if (row == null) { cleanup += record.run; continue }
-                if (record.started != 0L && past(row.run) == null) {
-                    save(snapshotHistory(row, "fired").copy(started = record.started, error = record.error))
-                    save(row.copy(state = "active"))
-                    observe(row.run, "fired", record.started, record.error)
-                } else if (record.error != null && record.started == 0L) {
+                if (record.started != 0L) {
+                    recordAudio(row, record)
+                } else if (record.error != null) {
                     save(snapshotHistory(row, "missed").copy(error = record.error))
                     observe(row.run, "missed", now(), record.error)
                     unschedule(row.run)
@@ -213,7 +211,7 @@ class Repository private constructor(val context: Context) {
     fun stopDesktop(run: String) = change(send = true) {
         require(relayEnabled() && traces(run).lastOrNull { it.device == DESKTOP }?.state == "fired")
         val at = now()
-        queue("stop", run, JSONObject().put("at", at), at)
+        queue("stop", run, JSONObject().put("at", at).put("direct", true), at)
         past(run)?.let { save(it.copy(requestedBy = PHONE, requested = at)) }
         Unit
     }
@@ -225,6 +223,26 @@ class Repository private constructor(val context: Context) {
     }
 }
 
+/** Il servizio può partire con la sola vibrazione. La traccia fired richiede un player avviato. */
+internal fun Store.recordAudio(row: Scheduled, entry: RingItem) {
+    val old = past(row.run)
+    if (old?.stopped != null) return
+    val current = old ?: snapshotHistory(row, "failed")
+    val first = current.started ?: entry.played.takeIf { it > 0L }
+    val damaged = entry.error == "AUDIO"
+    val updated = current.copy(started = first, outcome = if (first == null || damaged) "failed" else "fired",
+        error = when {
+            damaged -> "AUDIO"
+            entry.failure > 0L -> "AUDIO_RIPRISTINATO"
+            else -> null
+        })
+    if (old != updated) save(updated)
+    if (row.state != "active") save(row.copy(state = "active"))
+    if (entry.failure > 0L && old?.error !in setOf("AUDIO", "AUDIO_RIPRISTINATO"))
+        observe(row.run, "failed", entry.failure, "AUDIO")
+    if (first != null && old?.started == null) observe(row.run, "fired", first)
+}
+
 fun Store.halt(run: String, by: String, requested: Long, at: Long): Boolean {
     val row = schedule(run)
     if (by != PHONE && row?.spec()?.syncStop == false) return false
@@ -233,7 +251,7 @@ fun Store.halt(run: String, by: String, requested: Long, at: Long): Boolean {
     if (mark(StopRow(run, by, requested)) < 0) return true
     if (previous != null) {
         save(previous.copy(outcome = if (previous.started != null) "stopped" else previous.outcome,
-            stopped = if (previous.started != null) at else previous.stopped, requestedBy = by, requested = requested))
+            stopped = if (previous.started != null || row?.state == "active") at else previous.stopped, requestedBy = by, requested = requested))
     } else if (row != null) save(snapshotHistory(row, "cancelled").copy(requestedBy = by, requested = requested))
     if (row != null) {
         unschedule(run)

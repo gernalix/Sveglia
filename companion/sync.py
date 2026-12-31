@@ -132,9 +132,10 @@ def apply_entry(db, entry, local, at):
         queue(db, "ack", entry["id"], {"at": at, "state": "received"}, at)
         if kind == "config":
             apply_config(db, key, entry["rev"], data)
+            applied = True
         else:
-            stop(db, key, role, at, requested=data["at"])
-        queue(db, "ack", entry["id"], {"at": at, "state": "applied"}, at)
+            applied = stop(db, key, role, at, requested=data["at"], direct=data.get("direct", False))
+        queue(db, "ack", entry["id"], {"at": at, "state": "applied" if applied else "failed"}, at)
     elif kind == "telemetry":
         db.execute("INSERT OR IGNORE INTO telemetry VALUES(?,?,?,?,?,?)",
                    (entry["id"], key, data["target"], data["state"], data["at"], data["code"]))

@@ -53,6 +53,14 @@ class RelayTests(unittest.TestCase):
         self.assertTrue(first["more"])
         self.assertEqual(4, len(self.send(role="fedora", cursor=first["cursor"])["entries"]))
 
+    def test_direct_stop_only_from_phone(self):
+        request = dict(id="s", kind="stop", key=stable_id("run"), base=0, data={"at": 500, "direct": True})
+        with self.assertRaises(ValueError):
+            self.send(request, role="fedora")
+        with self.assertRaises(ValueError):
+            self.send(dict(request, data={"at": 500, "direct": 1}))
+        self.assertEqual("applied", self.send(request)["results"][0]["status"])
+
     def test_bad_request_rolls_back(self):
         false_claim = dict(id="bad", kind="telemetry", key=stable_id("run"), base=0,
                            data=dict(at=501, state="fired", target="band", code=None))

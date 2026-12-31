@@ -74,6 +74,10 @@ private class Output(private val context: Context, private val item: RingItem) {
         tone()
     }
 
+    fun playing() = runCatching {
+        media?.isPlaying == true || track?.playState == AudioTrack.PLAYSTATE_PLAYING
+    }.getOrDefault(false)
+
     private fun tone() {
         val rate = 16000
         val steady = item.sound == "steady"
@@ -93,14 +97,17 @@ private class Output(private val context: Context, private val item: RingItem) {
         track = sound
         check(sound.write(samples, 0, samples.size) == samples.size)
         check(sound.setLoopPoints(0, samples.size, -1) == AudioTrack.SUCCESS)
-        sound.setVolume(gain)
+        check(sound.setVolume(gain) == AudioTrack.SUCCESS)
         sound.play()
+        check(sound.playState == AudioTrack.PLAYSTATE_PLAYING)
     }
     fun close() {
-        media?.release()
+        val current = media
         media = null
-        track?.release()
+        runCatching { current?.release() }
+        val sound = track
         track = null
+        runCatching { sound?.release() }
     }
 }
 
@@ -147,26 +154,62 @@ class AlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val run = intent?.data?.lastPathSegment
-        if (intent?.action == STOP && run != null) {
-            finishOne(run, true)
-            if (active.isEmpty()) stopSelf()
-            return START_NOT_STICKY
+        // Dopo la ricreazione del processo, un solo intent può rappresentare più sveglie attive.
+        val stopping = intent?.action == STOP
+        if (active.isEmpty()) {
+            for (record in journal.all().filter { it.started > 0L && it.stopped == 0L }) {
+                if (stopping && run == record.run) {
+                    journal.updateActive(record.copy(stopped = now()))
+                    if (unlocked()) Work.refresh(this)
+                } else begin(record)
+            }
         }
-        val item = run?.let(journal::get)
-        if (item == null || item.stopped > 0L || item.started == 0L && now() !in item.due - 1500..item.due + GRACE) {
-            if (active.isEmpty()) stopSelf()
-            return START_NOT_STICKY
+        if (stopping && run != null) finishOne(run, true)
+        else if (run != null && run !in active) {
+            val item = journal.get(run)
+            if (item != null && item.stopped == 0L && (item.started != 0L || now() in item.due - 1500..item.due + GRACE))
+                begin(item)
         }
-        if (run in active) return START_REDELIVER_INTENT
+        if (active.isNotEmpty()) return START_REDELIVER_INTENT
+        stopSelf(startId)
+        return START_NOT_STICKY
+    }
+
+    private fun begin(item: RingItem) {
         lock.acquire(5 * 60_000L)
         startForeground(NOTICE, notification(item, true))
         val player = Output(this, item)
-        val audio = runCatching { player.start() }
-        if (audio.isSuccess) output[item.run] = player else player.close()
-        val observed = item.copy(started = item.started.takeIf { it > 0 } ?: now(),
-            error = if (audio.isFailure) "AUDIO" else null)
+        output[item.run] = player
+        val success = runCatching { player.start() }.isSuccess
+        if (!success) player.close()
+        if (!record(item, success)) return
+        scope.launch(Dispatchers.Main.immediate) {
+            var wait = 2000L
+            while (isActive && output[item.run] === player) {
+                delay(wait)
+                val latest = active[item.run] ?: break
+                if (output[item.run] !== player || !isActive) break
+                if (player.playing()) continue
+                player.close()
+                val recovered = runCatching { player.start() }.isSuccess
+                if (!recovered) player.close()
+                if (recovered != (latest.error == null) && !record(latest, recovered)) break
+                wait = if (recovered) 2000L else minOf(30_000L, wait * 2)
+            }
+        }
+    }
+
+    private fun record(item: RingItem, success: Boolean): Boolean {
+        val at = now()
+        val observed = item.copy(started = item.started.takeIf { it > 0L } ?: at,
+            error = if (success) null else "AUDIO",
+            played = item.played.takeIf { it > 0L } ?: if (success) at else 0L,
+            failure = item.failure.takeIf { it > 0L } ?: if (!success) at else 0L)
         active[item.run] = observed
-        journal.put(observed)
+        if (!journal.updateActive(observed)) {
+            finishOne(item.run, false)
+            return false
+        }
         update()
         if (unlocked()) scope.launch {
             val repo = Repository.get(this@AlarmService)
@@ -177,14 +220,14 @@ class AlarmService : Service() {
                 active[item.run]?.let { active[item.run] = it.copy(title = title); update() }
             }
         }
-        return START_REDELIVER_INTENT
+        return true
     }
 
     private fun finishOne(run: String, local: Boolean) {
         val item = active.remove(run) ?: return
         output.remove(run)?.close()
         if (local) {
-            journal.put(item.copy(stopped = now()))
+            journal.updateActive(item.copy(stopped = now()))
             if (unlocked()) {
                 Work.refresh(this)
                 CoroutineScope(Dispatchers.IO).launch {
@@ -203,9 +246,11 @@ class AlarmService : Service() {
     @Suppress("DEPRECATION")
     private fun update() {
         RingBus.items.value = active.values.toList()
-        if (active.values.any { it.vibrate }) {
-            motor.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 550, 420, 230, 900), 0), attributes)
-        } else motor.cancel()
+        runCatching {
+            if (active.values.any { it.vibrate }) {
+                motor.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 550, 420, 230, 900), 0), attributes)
+            } else motor.cancel()
+        }
     }
 
     private fun notification(item: RingItem, full: Boolean): Notification {
@@ -226,7 +271,7 @@ class AlarmService : Service() {
         RingBus.onSilence = null
         scope.cancel()
         output.values.forEach(Output::close)
-        motor.cancel()
+        runCatching { motor.cancel() }
         if (lock.isHeld) lock.release()
         RingBus.items.value = emptyList()
         super.onDestroy()

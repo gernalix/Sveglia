@@ -32,6 +32,7 @@ fun runUri(run: String): Uri = Uri.Builder().scheme("sveglia").authority("alarm"
 data class RingItem(
     val run: String, val due: Long, val sound: String, val vibrate: Boolean, val volume: Int,
     val title: String = "Alarms Everywhere", val started: Long = 0, val stopped: Long = 0, val error: String? = null,
+    val played: Long = 0L, val failure: Long = 0L,
 ) {
     companion object {
         fun from(row: Scheduled) = row.spec().let {
@@ -43,18 +44,28 @@ data class RingItem(
 /** Prima dello sblocco: nessun titolo, credenziale, calendario o indirizzo. */
 class DirectJournal(context: Context) {
     private val prefs = context.createDeviceProtectedStorageContext().getSharedPreferences("clock", Context.MODE_PRIVATE)
-    fun put(item: RingItem) {
+    private companion object { val writer = Any() }
+    fun put(item: RingItem) = synchronized(writer) {
         val value = JSONObject().put("due", item.due).put("s", item.sound).put("v", item.vibrate)
             .put("p", item.volume).put("start", item.started).put("end", item.stopped).put("error", item.error)
+            .put("played", item.played).put("failure", item.failure)
         check(prefs.edit().putString(item.run, value.toString()).commit())
+    }
+    fun updateActive(item: RingItem): Boolean = synchronized(writer) {
+        val saved = get(item.run) ?: return@synchronized false
+        if (saved.stopped != 0L || saved.due != item.due) return@synchronized false
+        put(item)
+        true
     }
     fun get(run: String): RingItem? = prefs.getString(run, null)?.let {
         val j = JSONObject(it)
         RingItem(run, j.number("due"), j.str("s"), j.flag("v"), j.integer("p"),
-            started = j.number("start"), stopped = j.number("end"), error = j.optString("error").ifBlank { null })
+            started = j.number("start"), stopped = j.number("end"), error = j.optString("error").ifBlank { null },
+            played = j.optLong("played", if (!j.has("error")) j.number("start") else 0L),
+            failure = j.optLong("failure", if (j.optString("error") == "AUDIO") j.number("start") else 0L))
     }
     fun all() = prefs.all.keys.mapNotNull(::get)
-    fun remove(run: String) { check(prefs.edit().remove(run).commit()) }
+    fun remove(run: String) = synchronized(writer) { check(prefs.edit().remove(run).commit()) }
 }
 
 class AndroidClock(private val context: Context) : ClockDriver {

@@ -49,7 +49,10 @@ def check_op(op, role):
     if kind == "config":
         check_config(key, data)
     elif kind == "stop":
-        keys(data, "at")
+        direct = isinstance(data, dict) and "direct" in data
+        keys(data, "at direct" if direct else "at")
+        if direct:
+            require(role == "android" and data["direct"] is True)
         require(valid_key(key) and integer(data["at"], 1))
     elif kind == "telemetry":
         keys(data, "at state target code")

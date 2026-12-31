@@ -289,10 +289,17 @@ def record_due(db, row, at, missed):
         db.execute("UPDATE schedule SET state='active' WHERE run=?", (row["run"],))
 
 
-def stop(db, run, by, at, *, requested=None):
+def stop(db, run, by, at, *, requested=None, direct=False):
     row = db.execute("SELECT * FROM schedule WHERE run=?", (run,)).fetchone()
     remote = by != "fedora"
-    if row and remote and not json.loads(row["spec"])["x"]:
+    if direct:
+        if by != "android":
+            return False
+        if not row:
+            return bool(db.execute("SELECT 1 FROM history WHERE run=? AND stopped IS NOT NULL", (run,)).fetchone())
+        if row["state"] != "active":
+            return False
+    elif row and remote and not json.loads(row["spec"])["x"]:
         return False
     if row and not remote and row["state"] != "active":
         return False

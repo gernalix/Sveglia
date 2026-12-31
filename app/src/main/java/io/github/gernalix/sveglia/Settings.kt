@@ -122,7 +122,7 @@ fun LazyListScope.settings(ui: Ui, data: Snapshot, issues: List<String>, authori
                     null -> "stato non disponibile"
                 }, style = type.bodyMedium)
             }
-            AlarmVolume(context, issues)
+            AlarmVolume(context, issues) { ui.volumeTick++ }
         }
     }
     item {
@@ -173,7 +173,7 @@ fun LazyListScope.settings(ui: Ui, data: Snapshot, issues: List<String>, authori
 }
 
 @Composable
-private fun AlarmVolume(context: Context, issues: List<String>) {
+private fun AlarmVolume(context: Context, issues: List<String>, onChange: () -> Unit) {
     val audio = context.getSystemService(AudioManager::class.java)
     val max = audio.getStreamMaxVolume(AudioManager.STREAM_ALARM)
     var level by remember(issues) { mutableFloatStateOf(audio.getStreamVolume(AudioManager.STREAM_ALARM).toFloat()) }
@@ -182,6 +182,7 @@ private fun AlarmVolume(context: Context, issues: List<String>) {
         steps = (max - 1).coerceAtLeast(0), onValueChangeFinished = {
             runCatching { audio.setStreamVolume(AudioManager.STREAM_ALARM, level.roundToInt(), AudioManager.FLAG_SHOW_UI) }
             level = audio.getStreamVolume(AudioManager.STREAM_ALARM).toFloat()
+            onChange()
         }, enabled = !audio.isVolumeFixed)
 }
 
@@ -193,8 +194,9 @@ fun CredentialDialog(ui: Ui, secret: Secret) {
         ui.save("Credenziale salvata") { credentials.put(secret, input); change(send = true) {} }
     }, secure = true) {
         SecureCredentialField(secret.label, { value = it })
-        Text("Usa il campo password di una voce Accesso dedicata nel gestore. La chiave richiama la compilazione automatica di Android.",
-            style = type.bodyMedium)
+        Text("Scegli una voce Accesso dedicata con il valore nel campo password. Se non ci sono corrispondenze, usa la chiave e scegli Apri 1Password sopra la tastiera per cercare la voce.", style = type.bodyMedium)
+        Text("Per una prova scegli Consenti una volta. Controlla l’app destinataria · " + ui.repo.context.packageName,
+            style = type.bodySmall, color = scheme.onSurfaceVariant)
         if (ui.repo.credentials.has(secret)) TextButton(onClick = {
             ui.save("Credenziale rimossa") { credentials.remove(secret); change {} }
         }) { Text("Rimuovi credenziale", color = scheme.error) }
@@ -220,7 +222,7 @@ fun GrantDialog(ui: Ui, data: Snapshot, app: String) {
 fun BandDialog(ui: Ui, data: Snapshot) {
     var enabled by remember { mutableStateOf(data.settings["bandEnabled"] == "1") }
     var address by remember { mutableStateOf(data.settings["bandAddress"].orEmpty()) }
-    var slots by remember { mutableStateOf(data.settings["slots"] ?: "1") }
+    var slots by remember { mutableStateOf(data.settings["slots"].orEmpty()) }
     val valid = address.matches(Regex("([0-9A-F]{2}:){5}[0-9A-F]{2}")) && (slots.toIntOrNull() ?: 0) in 1..32
     SimpleDialog("Gadgetbridge", ui::close, "Salva", !ui.busy && (!enabled || valid), {
         ui.save("Configurazione Band salvata") {
@@ -234,9 +236,11 @@ fun BandDialog(ui: Ui, data: Snapshot) {
         TitleLine(data.installed?.let { "Versione $it" } ?: "Gadgetbridge assente",
             "Attiva l’API delle sveglie nelle opzioni sviluppatore della Band in Gadgetbridge.")
         Toggle("Sveglie native", enabled) { enabled = it }
+        BandPicker { address = it }
         Input("Indirizzo Bluetooth della Band", address) { address = it.trim().uppercase().take(17) }
         Input("Slot liberi riservati", slots, true) { slots = it.take(2) }
-        Text("Assegna un titolo alle tue sveglie personali, anche se disattivate. Il numero di slot liberi e la vibrazione non sono leggibili dall’API.")
+        Text("Gadgetbridge riusa la prima sveglia disattivata senza titolo. Dai un titolo a quelle da conservare. Se hai dubbi, lascia le sveglie native disattivate.", style = type.bodyMedium)
+        Text("L’API non restituisce gli slot liberi né la conferma della vibrazione.", style = type.bodySmall)
     }
 }
 

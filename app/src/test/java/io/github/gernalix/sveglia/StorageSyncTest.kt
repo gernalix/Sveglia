@@ -58,6 +58,38 @@ class StorageSyncTest {
         assertNull(dao.event(item.key))
     }
 
+    @Test fun audioFailureThenRecoveryDoesNotInventEarlyPlayback() {
+        val row = Scheduled.from(Plan("test", "Sintetico", 100, Spec(), "manual"))
+        dao.save(row)
+        val failed = RingItem.from(row).copy(started = 101, failure = 101, error = "AUDIO")
+        repeat(2) { dao.recordAudio(row, failed) }
+        assertEquals("failed", dao.past(row.run)?.outcome)
+        assertNull(dao.past(row.run)?.started)
+        assertEquals(listOf("failed"), dao.traces(row.run).map { it.state })
+        val recovered = failed.copy(error = null, played = 2200)
+        repeat(2) { dao.recordAudio(row, recovered) }
+        assertEquals(2200L, dao.past(row.run)?.started)
+        assertEquals(listOf("failed", "fired"), dao.traces(row.run).map { it.state })
+        assertTrue(dao.halt(row.run, PHONE, 2400, 2401))
+        assertEquals("AUDIO_RIPRISTINATO", dao.past(row.run)?.error)
+        assertEquals(2401L, dao.past(row.run)?.stopped)
+    }
+
+    @Test fun lockedJournalDoesNotResurrectStoppedOrCancelledAlarms() {
+        val journal = DirectJournal(ApplicationProvider.getApplicationContext())
+        val item = RingItem("unit", 12000, "pulse", true, 30, "Titolo sintetico")
+        journal.put(item)
+        assertEquals("Alarms Everywhere", journal.get("unit")?.title)
+        val active = item.copy(started = 12001, played = 12002)
+        assertTrue(journal.updateActive(active))
+        assertTrue(journal.updateActive(active.copy(stopped = 14000)))
+        assertFalse(journal.updateActive(active))
+        assertEquals(14000L, journal.get("unit")?.stopped)
+        journal.remove("unit")
+        assertFalse(journal.updateActive(active))
+        assertNull(journal.get("unit"))
+    }
+
     @Test fun crossDeviceStopIsScopedAndIdempotent() {
         val row = Scheduled.from(Plan("test","Sintetico",100, Spec(devices = targets), "manual")).copy(state = "active")
         dao.save(row)

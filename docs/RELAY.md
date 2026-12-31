@@ -44,4 +44,6 @@ Ogni operazione contiene `id`, `kind`, `key`, `base`, `data`. Vale il limite di 
 
 Le ricevute del server attestano la persistenza della richiesta. Le conferme del client attestano che l'operazione è stata elaborata. Le prove di riproduzione e di arresto restano record separati. La Band non può inviare prova di vibrazione tramite questa API.
 
+Quando `x` è falso, il companion rifiuta l'arresto automatico e restituisce `failed`. Il comando esplicito **Arresta su Fedora** nello storico aggiunge `direct: true` alla richiesta del telefono. È ammesso solo per un'attivazione in corso, oppure come conferma idempotente di una già arrestata. Non disattiva una sveglia futura.
+
 Il relay è un registro durevole. La v1 non elimina automaticamente le voci già lette. Monitora lo spazio e limita l'accesso a chi è autorizzato a leggere l'intero storico condiviso. La sincronizzazione è a polling. Durante la riproduzione i client provano ogni due secondi, salvo rete, timeout e backoff. Il telefono in background resta soggetto a WorkManager, Doze e restrizioni di sistema. Un nuovo ordine diretto a un dispositivo scollegato non arriva finché non torna raggiungibile.

@@ -20,7 +20,7 @@ from companion.storage import (
     set_option,
     stop,
 )
-from companion.sync import exchange, failed, pull_calendar, recovered, send_alert
+from companion.sync import apply_entry, exchange, failed, pull_calendar, recovered, send_alert
 
 
 class Driver:
@@ -117,6 +117,34 @@ class CompanionTests(unittest.TestCase):
         self.engine.tick(after["due"] + 500)
         self.assertEqual("stopped", db.execute("SELECT outcome FROM history").fetchone()[0])
         self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())
+
+    def test_stop_opt_out_and_explicit_command(self):
+        db = self.db
+        item = manual("local-only", 5000)
+        item["spec"]["x"] = False
+        with db:
+            set_option(db, "endpoint", "https://example.invalid")
+            apply_config(db, "manual:local-only", 1, item)
+            replan(db, 1000)
+        run = db.execute("SELECT run FROM schedule").fetchone()[0]
+
+        def send(oid, at, direct=False):
+            payload = dict(at=at, direct=True) if direct else dict(at=at)
+            entry = dict(by="phone", id=oid, kind="stop", key=run, data=payload, role="android")
+            with db:
+                apply_entry(db, entry, "unit", at + 42)
+            rows = db.execute("SELECT data FROM outbox WHERE kind='ack' AND key=? ORDER BY rowid", (oid,))
+            return [json.loads(row[0])["state"] for row in rows]
+
+        self.assertEqual(["received", "failed"], send("early", 2000, True))
+        self.engine.tick(5000)
+        self.assertEqual(["received", "failed"], send("auto", 5100))
+        self.assertEqual("active", db.execute("SELECT state FROM schedule").fetchone()[0])
+        self.assertEqual(["received", "applied"], send("direct", 5200, True))
+        self.assertEqual(["received", "applied"], send("again", 5300, True))
+        self.engine.tick(5400)
+        self.assertEqual(5242, db.execute("SELECT stopped FROM history").fetchone()[0])
+        self.assertEqual([self.driver.saved], self.driver.restored)
 
     def test_offline_overlap_and_stop(self):
         db = self.db

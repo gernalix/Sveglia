@@ -92,6 +92,7 @@ class Ui(val repo: Repository, private val scope: CoroutineScope) {
     var editor by mutableStateOf<Editor?>(null)
     var busy by mutableStateOf(false)
     var issue by mutableStateOf<String?>(null)
+    var volumeTick by mutableLongStateOf(0L)
     val messages = SnackbarHostState()
     fun go(to: Page) { editor = null; page = to }
     fun close() { editor = null }
@@ -145,7 +146,7 @@ class MainActivity : ComponentActivity() {
                 val snapshot by produceState<Snapshot?>(null, sequence) {
                     value = withContext(Dispatchers.IO) { repo.snapshot() }
                 }
-                val issues = remember(resumed, sequence) { reliability(this@MainActivity) }
+                val issues = remember(resumed, sequence, ui.volumeTick) { reliability(this@MainActivity) }
                 val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { resumed++ }
                 val resolve = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
                     val auth = runCatching {

@@ -41,6 +41,8 @@ android {
 }
 kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }
+// Debug e release scrivono lo stesso schema Room. Evitare letture di un JSON parziale.
+tasks.matching { it.name == "kspReleaseKotlin" }.configureEach { mustRunAfter("kspDebugKotlin") }
 dependencies {
     implementation(project(":core"))
     val bom = platform("androidx.compose:compose-bom:2025.10.01")

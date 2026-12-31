@@ -83,7 +83,7 @@ class RingActivity : ComponentActivity() {
                             Text(if (locked) "Alarms Everywhere" else item.title, style = type.headlineSmall,
                                 textAlign = TextAlign.Center)
                             if (items.size > 1) Text("Altre sveglie in corso · " + (items.size - 1), color = Peach)
-                            if (item.error != null) Text("Audio non disponibile", color = Peach)
+                            if (item.error != null) Text("Audio non disponibile · nuovo tentativo in corso", color = Peach)
                             Spacer(Modifier.height(72.dp))
                             Button(onClick = {
                                 startService(Intent(this@RingActivity, AlarmService::class.java)
