@@ -34,6 +34,8 @@ def parse():
     sub = cli.add_subparsers(dest="cmd", required=True)
     for name in ("serve", "recover", "doctor", "status", "history", "oauth", "logout", "calendars", "setup"):
         sub.add_parser(name)
+    detach = sub.add_parser("unpair", help="Scollega il relay locale, a servizio fermo")
+    detach.add_argument("--discard-pending", action="store_true", help="Scarta anche gli invii pendenti")
     secret = sub.add_parser("provision")
     secret.add_argument("field", choices=sorted(vault.FIELDS - {"refresh_token"}))
     secret.add_argument("reference", nargs="?")
@@ -72,6 +74,24 @@ def configure(db, name, value):
     else:
         raise ValueError("Impostazione sconosciuta")
     set_option(db, name, value)
+
+
+def unpair(db, discard_pending=False):
+    """Invocare solo col lock del servizio. Lo storico e gli allarmi restano intatti."""
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        require(not setting(db, "endpoint"))
+        require(not db.execute("SELECT 1 FROM schedule WHERE state='active'").fetchone())
+        require(discard_pending or not db.execute("SELECT 1 FROM outbox").fetchone())
+        for table in ("alerts", "failures"):
+            db.execute(f"DELETE FROM {table} WHERE id='relay' OR id IN (SELECT id FROM outbox)")
+        db.execute("DELETE FROM outbox")
+        db.execute("DELETE FROM receipts")
+        db.execute("DELETE FROM sync_heads")
+        db.execute("DELETE FROM settings WHERE name IN ('endpoint','paired_endpoint','device','cursor','relay_last')")
+        db.execute("UPDATE devices SET last_seen=NULL WHERE id='android'")
+        # Se il portachiavi è bloccato l'operazione non autorizza il riuso della credenziale.
+        vault.forget("device_token")
 
 
 def setup(db):
@@ -133,6 +153,10 @@ def command(db, args):
     if args.cmd == "recover":
         with lock():
             Audio(db).recover()
+    elif args.cmd == "unpair":
+        with lock():
+            unpair(db, args.discard_pending)
+        print("Relay dissociato localmente. Revoca il dispositivo anche sul server.")
     elif args.cmd == "setup":
         setup(db)
     elif args.cmd == "provision":

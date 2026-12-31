@@ -42,6 +42,16 @@ class EventTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 policy(bad)
 
+    def test_latest_page_supersedes_tombstone(self):
+        fetch = Mock(side_effect=[
+            {"items": [{"status": "cancelled", "id": self.item.event}], "nextPageToken": "more"},
+            {"items": [self.raw], "nextSyncToken": "ok"},
+            {"id": self.item.series, "etag": "master"},
+        ])
+        batch = Feed("test", fetch).download(self.info, "cursor", self.item.start)
+        self.assertEqual(len(batch.changes), 1)
+        self.assertEqual(self.item, batch.changes[0][1])
+
     def test_paged_delta(self):
         fetch = Mock(side_effect=[
             RemoteError(410), {"items": [self.raw], "nextPageToken": "more"},

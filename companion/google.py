@@ -101,7 +101,7 @@ class Feed:
             raise
         require(isinstance(cursor, str) and cursor)
         changes, masters = [], {}
-        for j in raw:
+        for j in {entry["id"]: entry for entry in raw}.values():
             item = parse_occurrence(info, j)
             if item and (item.end < now - 8 * DAY or item.start >= now + 60 * DAY):
                 item = None

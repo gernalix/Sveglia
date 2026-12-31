@@ -97,6 +97,25 @@ fun Store.applyConfig(key: String, data: JSONObject?) {
 
 fun Store.relayEnabled() = !option("endpoint").isNullOrBlank() && !option("device").isNullOrBlank()
 
+fun Store.latestPeer(run: String) = latestDesktop(run, option("peerBoundary")?.toLongOrNull() ?: 0L)
+
+/** Rimuove l'associazione locale. Non revoca il dispositivo del server né modifica lo storico. */
+internal fun Store.clearPairing() {
+    check(!relayEnabled() && schedule().none { it.state == "active" })
+    val old = pending().filter { it.kind != "calendar" }.map { it.id }.toSet()
+    old.forEach { done(it) }
+    incidents().filter { it.id in old || it.id == "relay" || it.id.startsWith("receipt:") }.forEach {
+        dropAlert(it.id)
+        resolve(it.id)
+    }
+    clearPeerRevisions()
+    clearPeerReceipts()
+    clearPeerSettings()
+    save(Setting("peerBoundary", lastTracePosition().toString()))
+    devices().find { it.id == DESKTOP }?.let { save(it.copy(seen = null)) }
+    policies().filter { it.source == "relay" }.forEach { save(it.copy(state = "local", issue = null)) }
+}
+
 fun Store.queue(kind: String, key: String, data: JSONObject?, at: Long, id: String = freshId()): String? {
     if (kind != "calendar" && !relayEnabled() && option("paired").isNullOrBlank()) return null
     val previous = if (kind == "config") pending().count { it.kind == "config" && it.key == key } else 0
@@ -147,6 +166,7 @@ fun Store.applyBatch(info: CalRow, batch: Batch, encryptedCursor: String, at: Lo
         val previous = policy(obj.key)
         val parsed = runCatching { obj.metadata() }
         val warning = if (parsed.isFailure) "Metadati Alarms Everywhere non validi" else null
+        removeReplaced(info.id, obj.id, obj.key)
         save(EventRow(obj.key, info.id, obj.id, obj.etag, obj.raw, warning))
         if (previous?.state in listOf("pending", "conflict", "local")) return
         val p = parsed.getOrNull()
@@ -160,8 +180,9 @@ fun Store.applyBatch(info: CalRow, batch: Batch, encryptedCursor: String, at: Lo
         }
     }
     batch.masters.forEach(::remote)
-    val removed = batch.changes.filter { it.item == null }.map { it.id }.toSet()
-    batch.changes.forEach { change ->
+    val changes = batch.changes.associateBy { it.id }.values
+    val removed = changes.filter { it.item == null }.map { it.id }.toSet()
+    changes.forEach { change ->
         val item = change.item ?: return@forEach
         if (item.series in removed) return@forEach
         remote(requireNotNull(change.google))
@@ -169,6 +190,31 @@ fun Store.applyBatch(info: CalRow, batch: Batch, encryptedCursor: String, at: Lo
             item.start, item.end, item.zone, item.allDay, item.kind))
     }
     removed.forEach { removeEvent(info.id, it) }
+    // Una modifica ancora in coda non va mai inviata all'identificativo riciclato di un'altra eccezione.
+    val byRemote = changes.mapNotNull { it.item }.associateBy { it.event }
+    val deleted = changes.filter { it.item == null && !it.outsideWindow }.map { it.id }.toSet()
+    pending().filter { it.kind == "calendar" }.forEach { op ->
+        val data = JSONObject(op.data)
+        if (data.str("calendar") != info.id) return@forEach
+        val id = data.str("remote")
+        val current = event(op.key)
+        when {
+            current != null && current.remote != id -> {
+                data.put("remote", current.remote)
+                // Mantieni l'ETag di origine per imporre il confronto con le modifiche concorrenti.
+                save(op.copy(data = data.toString()))
+            }
+            current == null && (id in deleted || data.optString("series") in deleted || id in byRemote) -> {
+                done(op.id)
+                dropAlert(op.id)
+                resolve(op.id)
+                if (policy(op.key)?.source == "calendar") {
+                    removePolicy(op.key)
+                    clearSpecs("policy:" + op.key)
+                }
+            }
+        }
+    }
     save(info.copy(cursor = encryptedCursor, lastFull = if (batch.complete) at else info.lastFull,
         lastSync = at, error = null))
     recover("calendar:" + info.id, at)

@@ -203,7 +203,8 @@ def network_loop(path, exiting: threading.Event, calendar=False):
                         next_check = at + int(setting(db, "poll", "300")) * 1000
                 else:
                     active = db.execute("SELECT 1 FROM schedule WHERE state='active'").fetchone()
-                    urgent = db.execute("SELECT 1 FROM outbox WHERE next_try<=? LIMIT 1", (at,)).fetchone()
+                    urgent = setting(db, "endpoint") and db.execute(
+                        "SELECT 1 FROM outbox WHERE next_try<=? LIMIT 1", (at,)).fetchone()
                     if (at >= next_check or urgent or (active and next_check > at + 2000)):
                         more = exchange(db, at)
                         next_check = at if more else at + (2000 if active else 15000)

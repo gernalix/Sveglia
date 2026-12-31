@@ -25,6 +25,21 @@ La modalità proxy rifiuta bind diversi da loopback. Pubblica solo `POST /v1/exc
 
 In Android apri **Impostazioni → Relay HTTPS** e indica l'URL base senza il suffisso di protocollo e l'ID del telefono. Inserisci il token attraverso **Credenziale dispositivo**. In Fedora usa `sveglia setup` e `sveglia provision device_token`. Seleziona autonomamente gli stessi calendari su entrambi i dispositivi. Le regole, le sveglie manuali condivise e le associazioni in sola lettura sono trasmesse dal telefono. Per ritirare un dispositivo usa `python3 -m companion.relay --db "$db" revoke telefono`. Un nuovo dispositivo deve avere un ID e una credenziale nuovi. L'archivio mantiene i record dei dispositivi revocati per attribuire gli eventi passati.
 
+## Pausa e cambio di relay
+
+La sospensione conserva le operazioni, incluse le cancellazioni. Alla ripresa con lo stesso indirizzo il client prova a consegnarle. Per sostituire l'indirizzo dissocia prima il dispositivo. La dissociazione rimuove localmente credenziale del relay, cursore, revisioni e ricevute. Revoca sul server le vecchie credenziali e verifica gli allarmi che erano già stati distribuiti.
+
+Sul telefono scegli **Sospendi collegamento**. Riapri il pannello per riprendere oppure per confermare **Dissocia relay**. La conferma scarta gli invii pendenti verso il vecchio relay e i conflitti dello stesso canale. I dati Calendar, le sveglie locali e lo storico restano sul telefono. Una nuova associazione trasmette le configurazioni correnti previste per la condivisione.
+
+Su Fedora, termina prima eventuali sveglie attive. Il comando richiede un portachiavi sbloccato e il lock esclusivo del servizio. Una coda non vuota blocca l'operazione. Solo se puoi perdere gli invii pendenti usa `sveglia unpair --discard-pending`.
+
+```sh
+sveglia set endpoint ""
+systemctl --user stop sveglia.service
+sveglia unpair
+systemctl --user start sveglia.service
+```
+
 ## Contratto
 
 Le richieste usano JSON UTF-8 e `Authorization: Bearer …`. Il relay memorizza unicamente il digest SHA-256 di ciascuna chiave ad alta entropia. Il confronto è a tempo costante. Non usare password umane brevi.

@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 from companion import relay
+from companion.__main__ import configure, unpair
 from companion.audio import Audio, PipeWire, waveform
 from companion.google import Batch, Calendar, parse_occurrence
 from companion.identity import stable_id
@@ -81,6 +82,22 @@ class CompanionTests(unittest.TestCase):
         with patch("companion.sync.vault.put"), patch("companion.sync.vault.get", return_value="other"):
             pull_calendar(db, self.info, feed, 1000050000)
             self.assertIsNone(feed.download.call_args.args[1])
+
+    def test_reused_event_id_and_cancelled_series(self):
+        db = self.db
+        instance = parse_occurrence(self.info, self.event)
+        master = {instance.master_key: {"id": instance.series, "etag": "tag"}}
+        with db:
+            db.execute("INSERT INTO calendars(id,name,zone,writable) VALUES('example','test','Europe/Rome',0)")
+            apply_batch(db, self.info, Batch(True, "one", [(instance.event, instance, self.event)], master), 100)
+            changed = dict(self.event, originalStartTime={"dateTime": "2026-04-04T10:00:00+02:00"})
+            current = parse_occurrence(self.info, changed)
+            apply_batch(db, self.info, Batch(False, "two", [(current.event, current, changed)], master), 200)
+            self.assertNotEqual(current.key, instance.key)
+            self.assertEqual([current.key], [r[0] for r in db.execute("SELECT key FROM occurrences")])
+            apply_batch(db, self.info, Batch(False, "three", [(instance.series, None, {})], {}), 300)
+            self.assertEqual(0, db.execute("SELECT COUNT(*) FROM events").fetchone()[0])
+            self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())
 
     def test_calendar_reconcile_and_past(self):
         db = self.db
@@ -240,6 +257,32 @@ class CompanionTests(unittest.TestCase):
             self.assertFalse(self.driver.open)
             self.assertEqual("android", db.execute("SELECT requested_by FROM history").fetchone()[0])
             self.assertEqual(4, backend.execute("SELECT count(*) FROM entry WHERE kind='ack'").fetchone()[0])
+
+    def test_suspended_relay_and_explicit_unpair(self):
+        db = self.db
+        with db:
+            configure(db, "endpoint", "https://example.invalid")
+            configure(db, "device", "unit")
+            configure(db, "endpoint", "")
+            apply_config(db, "manual:demo", 1, manual("demo", 5000))
+            replan(db, 1000)
+        self.assertEqual(1, db.execute("SELECT count(*) FROM outbox").fetchone()[0])
+        self.assertFalse(exchange(db, 2000, Mock(side_effect=AssertionError)))
+        with self.assertRaises(ValueError):
+            configure(db, "endpoint", "https://other.invalid")
+        with self.assertRaises(ValueError):
+            unpair(db)
+        with patch("companion.__main__.vault.forget", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                unpair(db, True)
+        self.assertEqual(1, db.execute("SELECT count(*) FROM outbox").fetchone()[0])
+        with patch("companion.__main__.vault.forget") as forget:
+            unpair(db, True)
+            forget.assert_called_once_with("device_token")
+        self.assertEqual(0, db.execute("SELECT count(*) FROM outbox").fetchone()[0])
+        self.assertEqual(1, db.execute("SELECT count(*) FROM schedule").fetchone()[0])
+        with db:
+            configure(db, "endpoint", "https://other.invalid")
 
     def test_threshold_recovery_and_redaction(self):
         db = self.db

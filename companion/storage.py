@@ -120,7 +120,7 @@ def set_option(db, name, value):
 
 
 def queue(db, kind, key, data, at, base=0):
-    if not setting(db, "endpoint"):
+    if not (setting(db, "endpoint") or setting(db, "paired_endpoint")):
         return None
     oid = str(uuid.uuid4())
     db.execute("INSERT INTO outbox(id,kind,key,base,data,created) VALUES(?,?,?,?,?,?)",
@@ -212,6 +212,7 @@ def apply_batch(db, info, batch, at):
 
     def upsert(key, j):
         nonlocal invalid
+        db.execute("DELETE FROM events WHERE calendar=? AND remote=? AND key<>?", (info.id, j["id"], key))
         db.execute("INSERT INTO events VALUES(?,?,?,?) ON CONFLICT(key) DO UPDATE SET "
                    "remote=excluded.remote,etag=excluded.etag", (key, info.id, j["id"], j["etag"]))
         try:
@@ -222,9 +223,10 @@ def apply_batch(db, info, batch, at):
 
     for key, master in batch.masters.items():
         upsert(key, master)
-    removed = {remote for remote, item, _ in batch.changes if not item}
-    live = {item.key for _, item, _ in batch.changes if item and item.series not in removed}
-    for _, item, j in batch.changes:
+    changes = {entry[0]: entry for entry in batch.changes}.values()
+    removed = {remote for remote, item, _ in changes if not item}
+    live = {item.key for _, item, _ in changes if item and item.series not in removed}
+    for _, item, j in changes:
         if not item or item.series in removed:
             continue
         upsert(item.key, j)

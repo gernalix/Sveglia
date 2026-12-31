@@ -21,7 +21,8 @@ data class GoogleObject(val id: String, val key: String, val etag: String, val r
         Policy.parse(JSONObject(it)).takeIf { p -> p.key == key }
     }
 }
-data class Change(val id: String, val item: Occurrence? = null, val google: GoogleObject? = null)
+data class Change(val id: String, val item: Occurrence? = null, val google: GoogleObject? = null,
+                  val outsideWindow: Boolean = false)
 data class Batch(val complete: Boolean, val cursor: String, val changes: List<Change>, val masters: List<GoogleObject>)
 
 private fun instant(obj: JSONObject, fallback: String): Long {
@@ -93,26 +94,27 @@ class CalendarFeed(
             pages(eventPath(info.id), params) {
                 val change = parseOccurrence(info, it)
                 val item = change.item
-                changes += if (item != null && (item.end < now - 8 * DAY || item.start >= now + 60 * DAY)) Change(change.id) else change
+                changes += if (item != null && (item.end < now - 8 * DAY || item.start >= now + 60 * DAY)) Change(change.id, outsideWindow = true) else change
             }
         } catch (e: RemoteFailure) {
             if (e.code == 410 && token != null) return download(info, null, now)
             throw e
         }
-        val masters = changes.mapNotNull { it.item?.series }.distinct().mapNotNull { series ->
+        val latest = changes.associateBy { it.id }.values.toMutableList()
+        val masters = latest.mapNotNull { it.item?.series }.distinct().mapNotNull { series ->
             try {
                 val j = get(eventPath(info.id, series))
                 if (j.optString("status") == "cancelled") {
-                    changes += Change(series)
+                    latest += Change(series)
                     null
                 } else googleObject(j, stableId("series", info.id, series))
             } catch (e: RemoteFailure) {
                 if (e.code != 404 && e.code != 410) throw e
-                changes += Change(series)
+                latest += Change(series)
                 null
             }
         }
-        return Batch(token == null, page.str("nextSyncToken").also { require(it.isNotBlank()) }, changes, masters)
+        return Batch(token == null, page.str("nextSyncToken").also { require(it.isNotBlank()) }, latest, masters)
     }
     fun patch(calendar: String, previous: GoogleObject, desired: Policy): GoogleObject {
         require(previous.key == desired.key && previous.etag.isNotBlank())
@@ -124,9 +126,16 @@ class CalendarFeed(
             update(previous.etag)
         } catch (e: RemoteFailure) {
             if (e.code != 412) throw e
-            val current = googleObject(get(path), previous.key)
+            val fresh = get(path)
+            if (fresh.str("id") != previous.id || fresh.optString("status") == "cancelled")
+                throw RemoteFailure(410, "Evento rimosso")
+            if (previous.key != stableId("series", calendar, previous.id)) {
+                val currentKey = parseOccurrence(CalendarInfo(calendar, "", "UTC", true), fresh).item?.key
+                if (currentKey != previous.key) throw RemoteFailure(412, "Occorrenza diversa")
+            }
+            val current = googleObject(fresh, previous.key)
             when {
-                current.raw == encoded -> current
+                current.raw == encoded || runCatching { current.metadata() }.getOrNull() == desired -> current
                 current.raw == previous.raw -> update(current.etag)
                 else -> throw RemoteFailure(412, "Conflitto Calendar")
             }

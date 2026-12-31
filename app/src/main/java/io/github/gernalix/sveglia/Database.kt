@@ -198,6 +198,8 @@ interface Store {
     @Query("SELECT * FROM events") fun events(): List<EventRow>
     @Query("SELECT * FROM events WHERE key=:key") fun event(key: String): EventRow?
     @Query("DELETE FROM events WHERE calendar=:id") fun clearEvents(id: String)
+    @Query("DELETE FROM events WHERE calendar=:calendar AND remote=:remote AND key!=:key")
+    fun removeReplaced(calendar: String, remote: String, key: String)
     @Query("DELETE FROM events WHERE calendar=:id AND (remote=:remote OR key IN (SELECT key FROM occurrences WHERE master IN (SELECT key FROM events WHERE calendar=:id AND remote=:remote)))")
     fun removeEvent(id: String, remote: String)
     @Query("SELECT * FROM occurrences ORDER BY start") fun occurrences(): List<OccRow>
@@ -228,6 +230,12 @@ interface Store {
     @Query("SELECT * FROM stops WHERE run=:run") fun stop(run: String): StopRow?
     @Query("SELECT * FROM band ORDER BY due") fun band(): List<BandRow>
     @Query("DELETE FROM band WHERE run=:run") fun forgetBand(run: String)
+    @Query("DELETE FROM heads") fun clearPeerRevisions()
+    @Query("DELETE FROM receipts") fun clearPeerReceipts()
+    @Query("DELETE FROM settings WHERE name IN ('endpoint','paired','device','cursor','lastRelay')") fun clearPeerSettings()
+    @Query("SELECT IFNULL(MAX(rowid),0) FROM telemetry") fun lastTracePosition(): Long
+    @Query("SELECT * FROM telemetry WHERE run=:run AND device='fedora' AND rowid>:since ORDER BY rowid DESC LIMIT 1")
+    fun latestDesktop(run: String, since: Long): Trace?
     @Query("SELECT * FROM heads WHERE key=:key") fun head(key: String): Head?
     @Query("SELECT * FROM heads WHERE conflict IS NOT NULL") fun conflicts(): List<Head>
     @Query("SELECT * FROM outbox ORDER BY kind='stop' DESC,created,rowid") fun pending(): List<Pending>

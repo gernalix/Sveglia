@@ -95,7 +95,7 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
             }
         }
         if (DESKTOP in plan.spec.devices) {
-            val last = traces(row.run).lastOrNull { it.device == DESKTOP }
+            val last = latestPeer(row.run)
             when {
                 last?.state == "failed" -> deviceStatus(row.run, DESKTOP, "failed", last.error, at)
                 !isLinked && row.occurrence == null -> deviceStatus(row.run, DESKTOP, "offline", "Configura il relay", at)

@@ -73,6 +73,28 @@ class CalendarTest {
         assertTrue("timeMin=" !in calls.first())
         assertTrue("timeMin=" in calls[1])
     }
+    @Test fun laterPageSupersedesTombstoneAndPatchCannotCrossIdentities() {
+        val tombstone = JSONObject().put("id", item.event).put("status", "cancelled")
+        val feed = CalendarFeed { _, path, _, _ ->
+            when {
+                "pageToken=" in path -> JSONObject().put("nextSyncToken", "next").put("items", JSONArray().put(raw))
+                path.endsWith("test_series") -> JSONObject().put("id", "test_series").put("etag", "series")
+                else -> JSONObject().put("nextPageToken", "page").put("items", JSONArray().put(tombstone))
+            }
+        }
+        assertEquals(item, feed.download(info, "cursor", item.start).changes.single().item)
+        val old = googleObject(raw, item.key)
+        val other = JSONObject(raw.toString()).put("etag", "new")
+        other.getJSONObject("originalStartTime").put("dateTime", "2026-04-04T10:00:00+02:00")
+        var attempted = 0
+        val changed = CalendarFeed { method, _, _, _ ->
+            if (method == "GET") other else { attempted++; throw RemoteFailure(412) }
+        }
+        val error = assertFails { changed.patch(info.id, old, Policy(item.key, 2, emptyList())) }
+        assertEquals(412, (error as RemoteFailure).code)
+        assertEquals(1, attempted)
+    }
+
     @Test fun conditionalPatchPreservesOtherFields() {
         var count = 0
         val desired = Policy(item.key, 1, rule.alarms)

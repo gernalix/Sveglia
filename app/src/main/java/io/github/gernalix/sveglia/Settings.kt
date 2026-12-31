@@ -251,6 +251,7 @@ fun BackendDialog(ui: Ui, data: Snapshot) {
     var phone by remember { mutableStateOf(data.name(PHONE)) }
     var desktop by remember { mutableStateOf(data.name(DESKTOP)) }
     val valid = endpoint.isBlank() || (runCatching { validatedEndpoint(endpoint) }.isSuccess && device.matches(Regex("[a-zA-Z0-9._-]{1,80}")))
+    var detaching by remember { mutableStateOf(false) }
     val previous = data.settings["paired"]
     val changed = previous != null && endpoint.isNotBlank() && previous != validatedOrBlank(endpoint)
     SimpleDialog("Relay HTTPS", ui::close, "Salva", valid && !changed && !ui.busy && phone.isNotBlank() && desktop.isNotBlank(), {
@@ -269,7 +270,22 @@ fun BackendDialog(ui: Ui, data: Snapshot) {
         Input("ID assegnato al telefono", device) { device = it.trim().take(80) }
         Input("Nome del telefono", phone) { phone = it.take(30) }
         Input("Nome del computer", desktop) { desktop = it.take(30) }
-        if (changed) Text("Il relay è già associato. Svuota l’indirizzo per sospendere il collegamento.", color = scheme.error)
+        if (changed) Text("Sospendi il collegamento e dissocia il relay prima di sceglierne un altro.", color = scheme.error)
+        if (!previous.isNullOrBlank()) {
+            if (!data.settings["endpoint"].isNullOrBlank()) {
+                TextButton(onClick = {
+                    ui.save("Relay sospeso") { change(plan = true) { save(Setting("endpoint", "")) } }
+                }) { Text("Sospendi collegamento") }
+            } else {
+                if (endpoint.isBlank()) TextButton(onClick = { endpoint = previous }) { Text("Riprendi con lo stesso relay") }
+                if (!detaching) TextButton(onClick = { detaching = true }) { Text("Dissocia relay", color = scheme.error) }
+                else {
+                    Text("Dissociando elimini la credenziale locale del relay, i messaggi non inviati e i relativi conflitti. Le sveglie e lo storico restano sul dispositivo. Revoca anche l’accesso sul server.")
+                    if (data.agenda.any { it.state == "active" }) Text("Arresta prima le sveglie in corso.", color = scheme.error)
+                    else Warning("Conferma dissociazione") { ui.save("Relay dissociato") { detachPeer() } }
+                }
+            }
+        }
         Text("Il relay riceve regole, associazioni locali, sveglie condivise, arresti e telemetria. Ogni dispositivo richiede una credenziale propria.")
         if (Secret.BACKEND !in data.secrets) Text("Imposta anche la credenziale dispositivo nelle Impostazioni.", color = scheme.error)
     }

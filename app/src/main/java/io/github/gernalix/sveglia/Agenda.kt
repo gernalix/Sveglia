@@ -301,7 +301,7 @@ fun TraceDialog(ui: Ui, data: Snapshot, run: String) {
             if (multiple) Text("Gli orologi dei dispositivi possono essere sfalsati.", style = type.bodySmall)
         }
         if (r.error != null) Text(r.error, color = scheme.error)
-        if (traces.lastOrNull { it.device == DESKTOP }?.state == "fired") {
+        if (!data.settings["endpoint"].isNullOrBlank() && traces.lastOrNull { it.device == DESKTOP }?.state == "fired") {
             Button(onClick = {
                 ui.save("Richiesta di arresto in coda") { stopDesktop(run) }
             }) { Text("Arresta su Fedora") }

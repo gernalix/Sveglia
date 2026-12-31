@@ -90,6 +90,42 @@ class StorageSyncTest {
         assertNull(journal.get("unit"))
     }
 
+    @Test fun rescheduledSeriesOverridesAndSafeRetirementOfQueuedEdits() {
+        val cal = CalRow("test", "Prova", "Europe/Rome", true, true)
+        dao.save(cal)
+        val a = Occurrence(cal.id, "first", "series", "10000000", "Visita", "", "", "",
+            11_000_000, 12_000_000, cal.zone, false)
+        val b = a.copy(event = "second", original = "20000000", start = 20_000_000, end = 21_000_000)
+        val master = checkNotNull(a.masterKey)
+        val settings = Policy(master, 1, listOf(Spec("one", minutes = -2), Spec("two", minutes = -1)))
+        fun change(entry: Occurrence) = Change(entry.event, entry, GoogleObject(entry.event, entry.key, "etag", null))
+        fun apply(list: List<Change>, series: Policy = settings) {
+            val parent = GoogleObject("series", master, "master", series.forCalendar())
+            dao.applyBatch(cal, Batch(false, "cursor", list, listOf(parent)), "cipher", 100)
+        }
+        apply(listOf(change(a), change(b)))
+        assertEquals(4, dao.catalog().plans().size)
+        dao.putPolicy(Policy(a.key, 1, emptyList()), "pending", "calendar")
+        val request = JSONObject().put("calendar", cal.id).put("remote", a.event).put("series", "series").put("etag", "prior")
+        dao.queue("calendar", a.key, request, 1000)
+        val moved = a.copy(event = "new", start = 11_100_000)
+        apply(listOf(Change(a.event), change(moved)), settings.copy(revision = 2, alarms = settings.alarms?.take(1)))
+        assertEquals(1, dao.catalog().plans().size)
+        assertEquals(b.key, dao.catalog().plans().single().occurrence)
+        val pending = JSONObject(dao.pending().single().data)
+        assertEquals("new", pending.str("remote"))
+        assertEquals("prior", pending.str("etag"))
+        dao.putPolicy(Policy(a.key, 2, null), "pending", "calendar")
+        assertEquals(2, dao.catalog().plans().size)
+        apply(listOf(change(moved.copy(original = "9999999"))))
+        assertTrue(dao.pending().isEmpty())
+        assertNull(dao.event(a.key))
+        assertEquals(4, dao.catalog().plans().size)
+        dao.applyBatch(cal, Batch(false, "cursor", listOf(Change("series")), emptyList()), "cipher", 200)
+        assertTrue(dao.catalog().items.isEmpty())
+        assertTrue(dao.events().isEmpty())
+    }
+
     @Test fun crossDeviceStopIsScopedAndIdempotent() {
         val row = Scheduled.from(Plan("test","Sintetico",100, Spec(devices = targets), "manual")).copy(state = "active")
         dao.save(row)
@@ -119,6 +155,27 @@ class StorageSyncTest {
         assertEquals(600L, dao.nextRetry(300))
         dao.save(Head("manual:t", 3, "{}"))
         assertEquals(7300L, dao.nextRetry(300))
+    }
+
+    @Test fun unpairOnlyClearsRelayStateAndPreservesCalendarQueueAndHistory() {
+        dao.save(Setting("paired", "https://example.invalid"))
+        dao.save(Setting("cursor", "35"))
+        dao.save(Head("manual:unit", 3))
+        dao.save(Receipt("first", "manual:unit", "sent", 200, 200))
+        dao.trace(Trace("t", "run", DESKTOP, "fired", 200))
+        assertEquals("fired", dao.latestPeer("run")?.state)
+        kotlin.test.assertFails { dao.clearPairing() }
+        dao.save(Setting("endpoint", ""))
+        dao.queue("calendar", "key", JSONObject().put("calendar", "cal"), 100)
+        dao.queue("config", "manual:unit", null, 200)
+        dao.clearPairing()
+        assertNull(dao.latestPeer("run"))
+        assertNull(dao.head("manual:unit"))
+        assertTrue(dao.awaiting().isEmpty())
+        assertNull(dao.option("cursor"))
+        assertNull(dao.option("paired"))
+        assertEquals("calendar", dao.pending().single().kind)
+        assertEquals("fired", dao.traces("run").single().state)
     }
 
     @Test fun configurationRevisionsAndOfflineQueue() {

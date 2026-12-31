@@ -138,6 +138,7 @@ class Repository private constructor(val context: Context) {
                 .put("etag", first?.str("etag") ?: event.etag)
                 .put("previous", if (first != null) first.get("previous") else event.metadata ?: JSONObject.NULL)
                 .put("desired", value.json())
+            occurrences().find { it.key == key }?.master?.let { master -> event(master)?.let { data.put("series", it.remote) } }
             putPolicy(value, "pending", "calendar")
             queue("calendar", key, data, now())
         } else {
@@ -170,6 +171,13 @@ class Repository private constructor(val context: Context) {
         if (keepLocal) queue("config", key, conflict.optJSONObject("local"), now())
         else applyConfig(key, conflict.optJSONObject("remote"))
         Unit
+    }
+
+    fun detachPeer() = synchronized(networkLock) {
+        change(plan = true) {
+            clearPairing()
+            credentials.remove(Secret.BACKEND)
+        }
     }
 
     fun publishSettings() = change(send = true) {
@@ -210,7 +218,7 @@ class Repository private constructor(val context: Context) {
         cleanup.forEach(journal::remove)
     }
     fun stopDesktop(run: String) = change(send = true) {
-        require(relayEnabled() && traces(run).lastOrNull { it.device == DESKTOP }?.state == "fired")
+        require(relayEnabled() && latestPeer(run)?.state == "fired")
         val at = now()
         queue("stop", run, JSONObject().put("at", at).put("direct", true), at)
         past(run)?.let { save(it.copy(requestedBy = PHONE, requested = at)) }
