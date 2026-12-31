@@ -37,6 +37,17 @@ Per ogni coppia app–test, [android_pair.py](../ci/android_pair.py) verifica co
 
 Gli artifact sono temporanei. Gli asset delle [release](https://github.com/gernalix/Sveglia/releases) restano associati al tag. Le immagini sono rendering offscreen in JVM su dati sintetici. Nessun emulatore o dispositivo personale è impiegato nella CI.
 
+## Prova Fedora 44 con PipeWire
+
+Su push e avvio manuale il job companion usa anche il contenitore Fedora 44 per x86-64. La base è vincolata al digest del registro Fedora. La build installa dai repository della distribuzione i pacchetti firmati disponibili al momento. Le versioni effettive di Python e PipeWire sono nel log. Per ripetere la prova con Docker su Linux, dalla radice del progetto usa
+
+```sh
+docker build --tag ae-fedora-qa:44 - < ci/fedora.Dockerfile
+python3 ci/fedora_check.py
+```
+
+Durante il test il contenitore non ha connettività esterna, privilegi, dispositivi audio fisici o socket della sessione desktop. Riceve una copia in sola lettura dei file necessari. Riesegue i test Python con le stesse fixture, poi crea un'uscita virtuale sul proprio server PipeWire. Avvia il servizio con due sveglie sovrapposte, termina bruscamente i processi di prova, richiama il recupero del mixer e riavvia il servizio. Controlla la ripetizione del segnale, l'arresto selettivo e quello generale, due volumi distinti e il mute, i timestamp, le chiavi esterne e la telemetria. Il risultato atteso include `CRASH_RECOVERY_OK` e `CHANNELS_AND_MUTE_RESTORED`. Solo l'ascolto su hardware può confermare l'udibilità.
+
 ## Lettura del report lint
 
 Il job Android fallisce sugli errori lint. Il file `app/build/reports/lint-results-debug.txt` dell'artifact Prove elenca anche gli avvisi. Sono visibili le segnalazioni di aggiornamento di SDK e dipendenze. Prima di Android 14 il percorso delle password è Autofill, senza il pulsante Credential Manager. Il provider è esportato per contratto e controlla UID, package, firma, autorizzazione e proprietario con test dedicati. Il repository usa il contesto dell'applicazione. Le scritture sincrone del registro Direct Boot e delle credenziali verificano l'esito di `commit()` prima di proseguire.

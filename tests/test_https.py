@@ -57,7 +57,8 @@ class HttpsTests(unittest.TestCase):
         stop = dict(id="test-stop", kind="stop", key=run, base=0, data={"at": 1234567})
         with self.assertRaises(urllib.error.HTTPError) as err:
             self.send("android", [stop], token=self.tokens["fedora"])
-        self.assertEqual(401, err.exception.code)
+        with closing(err.exception):
+            self.assertEqual(401, err.exception.code)
         self.send("android", [stop])
         self.send("android", [stop])
         queue = self.send("fedora", [])
@@ -67,4 +68,5 @@ class HttpsTests(unittest.TestCase):
             relay.revoke(db, "fedora")
         with self.assertRaises(urllib.error.HTTPError) as err:
             self.send("fedora", [])
-        self.assertEqual(401, err.exception.code)
+        with closing(err.exception):
+            self.assertEqual(401, err.exception.code)
