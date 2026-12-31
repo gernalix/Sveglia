@@ -1,0 +1,106 @@
+name: Verifica Sveglia
+on:
+  push:
+    branches: [main, 'codex/**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: verify-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  security:
+    name: Cronologia e segreti
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Controlla wrapper e albero Git
+        run: |
+          sha256sum --check ci/wrapper.sha256
+          python3 ci/guard.py
+      - name: Gitleaks su file e storia completa
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o gitleaks.tar.gz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gitleaks.tar.gz" | sha256sum -c
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks git --log-opts="--all" --redact --no-banner "$GITHUB_WORKSPACE"
+          ./gitleaks dir --redact --no-banner "$GITHUB_WORKSPACE"
+  fedora:
+    name: Companion Fedora, relay e contratti
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Analisi statica Python
+        run: |
+          python3 -m pip install --only-binary=:all: --no-deps --require-hashes -r ci/lint.txt
+          python3 -m ruff check ci companion tests
+      - name: Test deterministici
+        run: python3 -m unittest discover -s tests -v
+      - name: Verifica unità systemd
+        run: |
+          if test -d packaging; then
+            systemd-analyze verify --man=no packaging/*.service
+          fi
+  android:
+    name: Android, Room, test JVM, lint e APK
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          add-job-summary: 'never'
+      - name: Compila, verifica e prepara APK
+        run: |
+          sha256sum --check ci/wrapper.sha256
+          ./gradlew --no-daemon --console=plain :core:test :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug :app:assembleDebug :app:assembleRelease
+      - name: Controlla APK e firma di prova
+        if: hashFiles('app/src/main/**/MainActivity.kt') != ''
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Sveglia-debug.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk dist/Sveglia-unsigned.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk dist/Sveglia-tests.apk
+          cd dist
+          buildtools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$buildtools/apksigner" verify --print-certs Sveglia-debug.apk
+          "$buildtools/apksigner" verify Sveglia-tests.apk
+          sha256sum *.apk | tee SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request' && hashFiles('dist/*.apk') != ''
+        with:
+          name: Sveglia-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && github.event_name != 'pull_request'
+        with:
+          name: Prove-${{ github.sha }}
+          path: |
+            app/build/reports/lint-results-debug.txt
+            app/build/test-results/testDebugUnitTest/*.xml
+            core/build/test-results/test/*.xml
+            app/schemas/**/*.json
+          if-no-files-found: ignore
+          retention-days: 7

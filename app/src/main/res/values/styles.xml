@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">Sveglia</string>
+    <style name="Theme.Sveglia" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F8F8F4</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:fontFamily">sans</item>
+    </style>
+</resources>
