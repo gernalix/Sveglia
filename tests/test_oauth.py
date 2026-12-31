@@ -3,16 +3,22 @@ import base64
 import hashlib
 import http.client
 import io
+import json
+import tempfile
 import unittest
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import redirect_stderr, redirect_stdout
+from functools import partial
+from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import call, patch
+from unittest.mock import Mock, call, patch
 
 from companion import __main__ as cli
-from companion import oauth
+from companion import oauth, sync
+from companion.google import Calendar, Feed, parse_occurrence
 from companion.net import RemoteError
+from companion.storage import apply_config, open_db
 
 
 class OAuthTests(unittest.TestCase):
@@ -96,6 +102,27 @@ class OAuthTests(unittest.TestCase):
         self.http.assert_not_called()
         self.put.assert_not_called()
 
+    def test_denial_and_malformed_reply_are_distinct_and_never_echo_provider_details(self):
+        for self.query, expected in (("error=access_denied&error_description=private-detail", "negato"),
+                                     ("code=x&error=private-detail", "non valida"),
+                                     ("code=private-detail&code=duplicate", "non valida")):
+            with self.subTest(expected=expected), self.assertRaises(oauth.AuthorizationError) as caught:
+                oauth.authorize()
+            self.callback.result(timeout=5)
+            self.assertIn(expected, str(caught.exception))
+            self.assertNotIn("private-detail", str(caught.exception))
+        self.http.assert_not_called()
+        self.put.assert_not_called()
+
+    def test_interrupt_stops_listener_without_exchanging_or_saving_tokens(self):
+        self.browser.side_effect = None
+        self.browser.return_value = True
+        with patch.object(oauth.HTTPServer, "handle_request", side_effect=KeyboardInterrupt):
+            with self.assertRaisesRegex(oauth.AuthorizationError, "Attesa interrotta"):
+                oauth.authorize()
+        self.http.assert_not_called()
+        self.put.assert_not_called()
+
     def test_incomplete_consent_or_calendar_failure_never_replaces_previous_token(self):
         for change in ({"scope": oauth.SCOPE.split()[0]}, {"scope": None}, {"access_token": ""},
                        {"refresh_token": None}, {"token_type": "unknown"}):
@@ -167,7 +194,8 @@ class OAuthTests(unittest.TestCase):
         self.browser.side_effect = [False, True]
         with self.assertRaises(oauth.AuthorizationError):
             oauth.authorize()
-        with patch.object(oauth, "time") as clock, self.assertRaises(oauth.AuthorizationError):
+        with patch.object(oauth, "time") as clock, self.assertRaisesRegex(
+                oauth.AuthorizationError, "Nessuna risposta dal browser.*Se Protezione avanzata"):
             clock.monotonic.side_effect = [10, 191]
             oauth.authorize()
         self.http.assert_not_called()
@@ -180,3 +208,62 @@ class OAuthTests(unittest.TestCase):
             cli.command(None, SimpleNamespace(cmd="oauth-check"))
         self.assertEqual("", out.getvalue())
         self.put.assert_not_called()
+
+    def test_read_only_grant_selects_one_calendar_and_reconciles_series_offline(self):
+        temp = self.enterContext(tempfile.TemporaryDirectory())
+        db = open_db(Path(temp) / "calendar.sqlite")
+        self.addCleanup(db.close)
+        event = json.loads(Path("fixtures/event.json").read_text())
+        rule = json.loads(Path("fixtures/rule.json").read_text())
+        start = parse_occurrence(Calendar("chosen", "Test", "Europe/Rome", False), event).start
+        at = start - 3 * 3600000
+        with db:
+            apply_config(db, "rule:rule-test", 1, rule)
+        master = {"id": event["recurringEventId"], "etag": "series-one"}
+        moved = dict(event, start={"dateTime": "2026-03-30T10:30:00+02:00", "timeZone": "Europe/Rome"})
+        deleted = {"id": event["id"], "status": "cancelled"}
+        feed = Mock(side_effect=[
+            {"items": [{"id": name, "timeZone": "Europe/Rome", "accessRole": "reader"}
+                       for name in ("chosen", "other")]},
+            {"items": [event], "nextSyncToken": "synthetic-cursor-1"}, master,
+            {"items": [moved], "nextSyncToken": "synthetic-cursor-2"}, master,
+            {"items": [deleted], "nextSyncToken": "synthetic-cursor-3"},
+        ])
+        for module in (cli, sync):
+            self.enterContext(patch.object(module, "Feed", partial(Feed, fetch=feed)))
+        self.put.side_effect = self.store.__setitem__
+        self.http.side_effect = [self.reply, self.api] + [self.reply] * 3 + [RemoteError(401), self.reply]
+        oauth.authorize()
+        self.callback.result(timeout=5)
+        self.assertEqual("test-offline", self.store["refresh_token"])
+        cli.select_calendars(db, [1])
+        self.assertEqual(["chosen"], [r[0] for r in db.execute("SELECT id FROM calendars")])
+        sync.sync_calendars(db, at)
+        first = db.execute("SELECT * FROM schedule").fetchone()
+        self.assertEqual(start - 2 * 3600000, first["due"])
+        sync.sync_calendars(db, at + 1000)
+        second = db.execute("SELECT * FROM schedule").fetchone()
+        self.assertEqual(first["alarm"], second["alarm"])
+        self.assertNotEqual(first["run"], second["run"])
+        self.assertEqual(first["due"] + 1800000, second["due"])
+        sync.sync_calendars(db, at + 2000)
+        self.assertEqual("HTTP-401", db.execute("SELECT code FROM failures").fetchone()[0])
+        self.assertEqual(second["run"], db.execute("SELECT run FROM schedule").fetchone()[0])
+        sync.sync_calendars(db, at + 3000)
+        self.assertEqual(5, feed.call_count)
+        sync.sync_calendars(db, at + 7000)
+        self.assertFalse(db.execute("SELECT * FROM schedule").fetchall())
+        self.assertFalse(db.execute("SELECT * FROM failures").fetchall())
+        self.assertEqual(6, feed.call_count)
+        for request in feed.call_args_list:
+            self.assertEqual(1, len(request.args))
+            self.assertEqual({"token": "test-access"}, request.kwargs)
+            self.assertNotIn("/calendars/other/", request.args[0])
+        self.assertIn("syncToken=synthetic-cursor-1", feed.call_args_list[3].args[0])
+        self.assertIn("syncToken=synthetic-cursor-2", feed.call_args_list[5].args[0])
+        for request in self.http.call_args_list[2:]:
+            self.assertEqual("test-offline", request.kwargs["form"]["refresh_token"])
+        sql = "\n".join(db.iterdump())
+        for marker in ("synthetic-cursor-", "test-access", "test-offline", "test-choice", "test-client"):
+            self.assertNotIn(marker, sql)
+        self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())

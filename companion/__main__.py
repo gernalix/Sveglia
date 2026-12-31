@@ -165,7 +165,10 @@ def command(db, args):
     elif args.cmd == "oauth":
         print("Alarms Everywhere leggerà l'elenco dei calendari e gli eventi dei calendari scelti "
               "per programmare le sveglie. I dati restano disponibili sul computer anche offline.\n"
-              "Informativa su https://github.com/gernalix/Sveglia/blob/main/docs/PRIVACY.md", flush=True)
+              "Informativa su https://github.com/gernalix/Sveglia/blob/main/docs/PRIVACY.md\n"
+              "Completa il consenso nel browser entro 3 minuti. Se Google blocca l'accesso, "
+              "premi Ctrl+C qui per terminare l'attesa. Con Protezione avanzata serve un'app verificata.",
+              flush=True)
         oauth.authorize()
         print("Consenso Google salvato. Calendar API ha risposto.")
     elif args.cmd == "oauth-check":

@@ -57,6 +57,14 @@ Gli indici nell'esempio sono fittizi. Leggi l'elenco privato prima di scegliere.
 
 Se passi da una versione che chiedeva la scrittura anche su Fedora, l'aggiornamento del software da solo lascia in vigore il vecchio consenso. Per ridurlo revoca il collegamento ad Alarms Everywhere nelle [connessioni Google](https://myaccount.google.com/connections), esegui `sveglia logout`, poi `sveglia oauth` e `sveglia oauth-check`. Una revoca può coinvolgere anche il telefono associato allo stesso progetto. Verifica di nuovo entrambi i dispositivi. Il companion rifiuta i permessi diversi da quelli richiesti quando Google restituisce l'elenco degli ambiti.
 
+### Se Google blocca il consenso
+
+Se nel browser compare **Access blocked** con un riferimento ad **Advanced Protection**, il [programma di protezione di Google](https://landing.google.com/advancedprotection/) consente l'accesso ai dati solo alle app Google e alle app di terzi verificate. L'aggiunta agli utenti di prova, l'attivazione di Calendar API e la firma dell'APK non equivalgono a questa verifica. Anche la sola lettura degli eventi è un [ambito sensibile](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification).
+
+Lascia attiva la protezione. Puoi interrompere l'attesa nel terminale con **Ctrl+C**. Se Google mostra il rifiuto senza tornare all'indirizzo locale, dopo tre minuti la CLI segnala l'assenza di risposta. Solo il browser conosce il motivo. Quando riceve un diniego esplicito, la CLI termina subito. In entrambi i casi conserva l'eventuale token precedente. Non copiare l'indirizzo di ritorno, codici o schermate dell'account nella diagnostica.
+
+Il titolare del progetto può controllare lo stato nel [centro di verifica](https://console.cloud.google.com/auth/verification). In modalità **Testing** l'esenzione dalla verifica ordinaria per le app di prova lascia in vigore i requisiti dell'account. Il passaggio in produzione da solo non dà l'approvazione. Ripeti il consenso soltanto dopo aver risolto il blocco e verifica il rinnovo con `sveglia oauth-check`.
+
 ## Arresto e diagnostica
 
 - `sveglia status` elenca sveglie e identificativi brevi. `sveglia history` mostra gli ultimi 100 record. Questi due output possono contenere dati personali.

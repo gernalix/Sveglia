@@ -20,6 +20,19 @@ class AuthorizationError(RuntimeError):
     """Solo messaggi fissi che la CLI può mostrare senza esporre dati del provider."""
 
 
+def _authorization_code(result):
+    # Un diniego può restare nel browser. In assenza di callback la causa non è osservabile.
+    if not result:
+        raise AuthorizationError(
+            "Nessuna risposta dal browser entro 3 minuti. Controlla l'avviso di Google. "
+            "Se Protezione avanzata blocca l'app, occorre la verifica di Google.")
+    if result.get("denied"):
+        raise AuthorizationError("Accesso a Calendar negato. Controlla le autorizzazioni mostrate da Google.")
+    if not result.get("code"):
+        raise AuthorizationError("Risposta di autorizzazione non valida. Nessun nuovo accesso salvato.")
+    return result["code"]
+
+
 def _client():
     try:
         return {key: vault.get(key) for key in ("client_id", "client_secret")}
@@ -92,6 +105,7 @@ def authorize():
                 self.send_error(400)
                 return
             codes = fields.get("code", [])
+            result["denied"] = "error" in fields and "code" not in fields
             result["code"] = codes[0] if len(codes) == 1 and "error" not in fields else None
             self.send_response(200)
             self.send_header("Content-Type", "text/plain; charset=utf-8")
@@ -112,12 +126,14 @@ def authorize():
             raise AuthorizationError("Browser di sistema non disponibile. Apri una sessione grafica su Fedora.")
         server.timeout = 2
         expiry = time.monotonic() + 180
-        while not result and time.monotonic() < expiry:
-            server.handle_request()
-    if not result.get("code"):
-        raise AuthorizationError("Autorizzazione annullata o scaduta.")
+        try:
+            while not result and time.monotonic() < expiry:
+                server.handle_request()
+        except KeyboardInterrupt:
+            raise AuthorizationError("Attesa interrotta. Nessun nuovo accesso salvato.") from None
+    code = _authorization_code(result)
     response = request(TOKEN_URL, "POST", form={
-        **client, "grant_type": "authorization_code", "code": result["code"],
+        **client, "grant_type": "authorization_code", "code": code,
         "code_verifier": verifier, "redirect_uri": redirect,
     })
     token = _token(response)
