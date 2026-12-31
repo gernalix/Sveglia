@@ -146,7 +146,7 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
             else -> {
                 val due = planned.single { it.run == run }.due
                 val row = BandRow(run, bandTag(install, run), due, zone.id, at, address, app)
-                if (runCatching { driver.set(row, decision.time) }.isSuccess) {
+                if (runCatching { driver.set(row, checkNotNull(decision.time)) }.isSuccess) {
                     save(row)
                     status("unverified", "Inviato a Gadgetbridge, senza riscontro")
                     observe(run, "unverified", at, "SET_SENT", BAND)
