@@ -10,6 +10,8 @@ Parti da un checkout pulito del commit o tag desiderato. Mantieni credenziali, c
 
 ```sh
 sha256sum --check ci/wrapper.sha256
+export ROBOLECTRIC_JARS="$HOME/.cache/alarms-everywhere/robolectric"
+bash ci/robolectric.sh
 ./gradlew --no-daemon --continue :core:test :app:testDebugUnitTest \
   :app:assembleDebugAndroidTest :app:lintDebug :app:assembleDebug \
   :app:assembleRelease :sample:assembleDebug :sample:lintDebug
@@ -23,7 +25,8 @@ Per ricostruire la coppia Android isolata, esegui separatamente `./gradlew --no-
 
 | Artifact della CI | Contenuto |
 | --- | --- |
-| AlarmsEverywhere | Anteprima firmata senza debug, APK debug e digest dei cinque APK principali |
+| AlarmsEverywhere | Anteprima firmata senza debug e digest dei cinque APK principali |
+| Debug | APK per i test strumentali |
 | Test-client | Test strumentali per l'APK debug e client indipendente dell'API |
 | Release-unsigned | Build release senza firma privata |
 | Physical-QA | Applicazione con ID separato e test abbinati |

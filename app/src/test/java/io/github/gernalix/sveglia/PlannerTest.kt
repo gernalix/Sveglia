@@ -63,6 +63,42 @@ class PlannerTest {
         assertTrue(dao.schedule().isEmpty())
     }
 
+    @Test fun pauseResumeAndRetryOwnRemovalOnlyUntilDue() {
+        val row = ManualRow("band", "Prova", 1200000, "manual")
+        dao.save(row)
+        dao.replaceSpecs("manual:band", listOf(Spec("band", devices = listOf(BAND))))
+        dao.reconcile(clock, band, 120000)
+        val owned = tags.single()
+        dao.save(row.copy(enabled = false))
+        dao.reconcile(clock, band, 130000)
+        assertTrue(dao.schedule().isEmpty())
+        assertEquals(owned, dao.removals().single().tag)
+        dao.reconcile(clock, band, 140000, reconnect = true)
+        assertEquals(listOf(owned, owned), dismissed)
+        dao.save(row)
+        dao.reconcile(clock, band, 150000)
+        assertTrue(dao.removals().isEmpty())
+        dao.reconcile(clock, band, 160000, reconnect = true)
+        assertEquals(2, dismissed.size)
+        dao.removeManual(row.id)
+        dao.reconcile(clock, band, 180000)
+        assertEquals(3, dismissed.size)
+        dao.reconcile(clock, band, row.due, reconnect = true)
+        assertTrue(dao.removals().isEmpty())
+        assertEquals(3, dismissed.size)
+    }
+
+    @Test fun pausedRelayStoresManualDeletionInOrder() {
+        dao.save(Setting("paired", "https://example.invalid"))
+        val key = "manual:synthetic"
+        dao.queue("config", key, org.json.JSONObject(), 1000)
+        dao.queue("config", key, null, 2000)
+        val changes = dao.pending()
+        assertEquals(2, changes.size)
+        assertEquals("null", changes.last().data)
+        assertEquals(1L, changes.last().base)
+    }
+
     @Test fun noSilentConfirmationWithoutRelayAndNoRewriteOfPast() {
         val row = ManualRow("id", "Prova", 1200000, "manual")
         dao.save(row)

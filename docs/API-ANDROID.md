@@ -74,7 +74,7 @@ suspend fun arresta(client: AlarmClient, sessione: String) =
 
 Lo stesso modello vale per check-in, superamento di una durata o altre condizioni determinate dal client. Il nome dell'app chiamante nell'archivio è il suo package, verificabile e indipendente dall'etichetta.
 
-Ogni risposta contiene `v = 1` e `state`. Valori operativi: `scheduled`, `pending`, `ringing`, `stopped`, `cancelled`, `finished`, `missed`, `failed`. Possibili rifiuti: `denied`, `not_found`, `exact_alarm_required`, `invalid`. I campi `at`, `started` e `stopped` sono opzionali. Una risposta `scheduled` attesta l'accettazione della programmazione da Android, senza provare l'emissione fisica del suono. Intercetta gli errori di risoluzione e IPC quando l'app è assente o non disponibile.
+Ogni risposta contiene `v = 1` e `state`. Valori operativi: `scheduled`, `pending`, `ringing`, `stopped`, `cancelled`, `disabled`, `finished`, `missed`, `failed`. Possibili rifiuti: `denied`, `not_found`, `exact_alarm_required`, `invalid`. Una disattivazione eseguita dalla persona nell’Agenda restituisce `disabled`. Il client non può annullarla con un aggiornamento. I campi `at`, `started` e `stopped` sono opzionali. Una risposta `scheduled` attesta l'accettazione della programmazione da Android, senza provare l'emissione fisica del suono. Intercetta gli errori di risoluzione e IPC quando l'app è assente o non disponibile.
 
 ## Verifica riproducibile
 

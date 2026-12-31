@@ -31,10 +31,13 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            val jars = System.getenv("ROBOLECTRIC_JARS")
+            if (!jars.isNullOrBlank()) it.systemProperty("robolectric.dependency.dir", jars)
+            else it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
         }
     }
     sourceSets["androidTest"].assets.srcDir("schemas")
+    sourceSets["test"].resources.srcDir("schemas")
 }
 kotlin { jvmToolchain(17) }
 ksp { arg("room.schemaLocation", "$projectDir/schemas") }

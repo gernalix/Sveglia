@@ -82,7 +82,15 @@ class Repository private constructor(val context: Context) {
         save(row)
         replaceSpecs("manual:" + row.id, listOf(spec))
         if (DESKTOP in spec.devices || wasShared)
-            queue("config", "manual:" + row.id, if (DESKTOP in spec.devices) row.json(spec) else null, now())
+            queue("config", "manual:" + row.id, if (row.enabled && DESKTOP in spec.devices) row.json(spec) else null, now())
+        Unit
+    }
+
+    fun disableManual(id: String) = change(plan = true, send = true) {
+        val (row, spec) = checkNotNull(catalog().manual[id])
+        require(row.enabled && row.due > now() && pastAlarm(stableId("manual", id)) == null)
+        save(row.copy(enabled = false))
+        if (DESKTOP in spec.devices) queue("config", "manual:$id", null, now())
         Unit
     }
 
@@ -170,14 +178,14 @@ class Repository private constructor(val context: Context) {
             if (key !in pendingKeys && head(key)?.conflict == null) queue("config", key, data, now())
         }
         all.rules.forEach { share("rule:" + it.id, it.json()) }
-        all.manual.values.filter { DESKTOP in it.second.devices && it.first.due > now() }
+        all.manual.values.filter { it.first.enabled && DESKTOP in it.second.devices && it.first.due > now() }
             .forEach { (r, s) -> share("manual:" + r.id, r.json(s)) }
         policies().filter { it.source == "relay" }.forEach { p ->
             share("policy:" + p.key, all.policies.getValue(p.key).json())
         }
     }
 
-    fun syncJournal(force: Boolean = false, reconnect: Boolean = false) {
+    @Synchronized fun syncJournal(force: Boolean = false, reconnect: Boolean = false) {
         val entries = journal.all()
         val cleanup = mutableListOf<String>()
         change(plan = true, force = force, reconnect = reconnect) {
@@ -185,11 +193,11 @@ class Repository private constructor(val context: Context) {
                 val row = schedule(record.run)
                 if (row == null) { cleanup += record.run; continue }
                 if (record.started != 0L && past(row.run) == null) {
-                    save(Past.from(row, "fired").copy(started = record.started, error = record.error))
+                    save(snapshotHistory(row, "fired").copy(started = record.started, error = record.error))
                     save(row.copy(state = "active"))
                     observe(row.run, "fired", record.started, record.error)
                 } else if (record.error != null && record.started == 0L) {
-                    save(Past.from(row, "missed").copy(error = record.error))
+                    save(snapshotHistory(row, "missed").copy(error = record.error))
                     observe(row.run, "missed", now(), record.error)
                     unschedule(row.run)
                     cleanup += row.run
@@ -226,7 +234,7 @@ fun Store.halt(run: String, by: String, requested: Long, at: Long): Boolean {
     if (previous != null) {
         save(previous.copy(outcome = if (previous.started != null) "stopped" else previous.outcome,
             stopped = if (previous.started != null) at else previous.stopped, requestedBy = by, requested = requested))
-    } else if (row != null) save(Past.from(row, "cancelled").copy(requestedBy = by, requested = requested))
+    } else if (row != null) save(snapshotHistory(row, "cancelled").copy(requestedBy = by, requested = requested))
     if (row != null) {
         unschedule(run)
         if (row.state == "active") observe(run, "stopped", at)

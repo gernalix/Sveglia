@@ -82,8 +82,11 @@ fun SpecEditor(data: Snapshot, spec: Spec, relative: Boolean, set: (Spec) -> Uni
             }
         }
     }
-    if (DESKTOP in spec.devices && data.settings["endpoint"].isNullOrEmpty())
-        Text("Senza relay Fedora richiede una configurazione Calendar compatibile.", color = scheme.error)
+    if (DESKTOP in spec.devices && data.settings["endpoint"].isNullOrEmpty()) {
+        val message = if (relative) "Senza relay Fedora legge solo gli allarmi salvati su Calendar."
+            else "Configura il relay per inviare la sveglia manuale a Fedora."
+        Text(message, color = scheme.error)
+    }
     if (BAND in spec.devices && data.settings["bandEnabled"] != "1")
         Text("Attiva Gadgetbridge da Dispositivi.", color = scheme.error)
     if (spec.devices.any { it != BAND }) {
@@ -113,7 +116,10 @@ fun ManualEditor(ui: Ui, data: Snapshot, id: String?) {
     val offsets = uiZone.rules.getValidOffsets(local)
     var later by remember(day, time) { mutableStateOf(false) }
     val due = offsets.getOrNull(if (later) 1 else 0)?.let { local.toInstant(it).toEpochMilli() } ?: 0L
-    SimpleDialog(if (id == null) "Nuova sveglia" else "Modifica sveglia", ui::close, "Salva",
+    val disabled = current?.first?.enabled == false
+    var deleting by remember { mutableStateOf(false) }
+    val heading = when { id == null -> "Nuova sveglia"; disabled -> "Riattiva sveglia"; else -> "Modifica sveglia" }
+    SimpleDialog(heading, ui::close, if (disabled) "Salva e riattiva" else "Salva",
         !ui.busy && due > now() && (id == null || current != null), onConfirm = {
             ui.save("Sveglia salvata") {
                 val old = current?.first
@@ -135,6 +141,11 @@ fun ManualEditor(ui: Ui, data: Snapshot, id: String?) {
         }
         Input("Titolo", title) { title = it.take(180) }
         SpecEditor(data, spec, false) { spec = it }
+        if (id != null && disabled) {
+            if (deleting) Warning("Elimina definitivamente questa sveglia") {
+                ui.save("Sveglia eliminata") { deleteManual(id) }
+            } else TextButton(onClick = { deleting = true }) { Text("Elimina", color = scheme.error) }
+        }
     }
 }
 

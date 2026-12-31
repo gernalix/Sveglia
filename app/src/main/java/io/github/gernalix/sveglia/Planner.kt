@@ -23,7 +23,7 @@ fun Store.deviceStatus(run: String, device: String, state: String, detail: Strin
 fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boolean = false, reconnect: Boolean = false) {
     val desired = catalog().plans().associateBy { it.runId }
     val existing = schedule().associateBy { it.run }
-    val fired = history().mapTo(mutableSetOf()) { it.alarm }
+    val fired = history().filter { it.outcome != "cancelled" }.mapTo(mutableSetOf()) { it.alarm }
     for (row in existing.values) {
         if (row.state == "active") continue
         val updated = desired[row.run]
@@ -31,6 +31,8 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
             updated == null -> {
                 if (PHONE in row.spec().devices) clock.cancel(row.run)
                 unschedule(row.run)
+                recover("phone:" + row.run, at)
+                recover("band-set:" + row.run, at)
                 observe(row.run, "cancelled", at)
             }
             row.due < at - GRACE || row.due <= at && PHONE !in row.spec().devices -> {
@@ -43,7 +45,7 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
                     remote.any { it.state == "missed" } -> "missed"
                     else -> "unverified"
                 }
-                if (past(row.run) == null) save(Past.from(row, state))
+                if (past(row.run) == null) save(snapshotHistory(row, state))
                 fired.add(row.alarm)
                 if (missed) {
                     clock.cancel(row.run)
@@ -72,6 +74,8 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
             val scheduled = programming(row.run, PHONE)?.state == "scheduled"
             if (!hasExact) {
                 deviceStatus(row.run, PHONE, "failed", "Autorizza sveglie e promemoria", at)
+                if ((incident("phone:" + row.run)?.nextTry ?: 0) <= at)
+                    fail("phone:" + row.run, "Allarme " + row.run.take(12), "Android", "programmazione", "PERMESSO", at)
             } else if (force || old != row || !scheduled) {
                 val result = runCatching { clock.schedule(row) }
                 if (result.isSuccess) {
@@ -116,6 +120,17 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
     val decisions = bandWindow(planned.map { BandCandidate(it.run, it.due) }, at, zone, slots)
     val desired = decisions.filter { it.time != null }.mapTo(mutableSetOf()) { it.run }
     val keep = mutableSetOf<String>()
+    // Un broadcast inviato mentre il bracciale è offline non è una conferma.
+    // Alla riconnessione ripeti solo la rimozione dei titoli che abbiamo realmente creato.
+    for (retired in removals()) {
+        val isCurrent = existing[retired.run]?.let { it.address == retired.address && it.app == retired.app } == true
+        if (retired.due <= at || isCurrent || retired.tag != bandTag(install, retired.run)) {
+            forgetRemoval(retired.run, retired.address, retired.app)
+        } else if (reconnect && driver.available(retired.app)) {
+            val result = runCatching { driver.dismiss(retired.original()) }
+            if (result.isSuccess) save(retired.copy(sent = at))
+        }
+    }
     for (row in existing.values) {
         // Non disattivare un allarme nativo mentre la Band potrebbe ancora vibrare.
         if (at >= row.due && at - row.due < 60 * 60_000L) continue
@@ -129,6 +144,7 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
         if ((incident(id)?.nextTry ?: 0) > at && !reconnect) continue
         if (driver.available(row.app) && runCatching { driver.dismiss(row) }.isSuccess) {
             forgetBand(row.run)
+            if (row.due > at) save(BandRemoval(row.run, row.tag, row.due, row.zone, at, row.address, row.app))
             recover(id, at)
             observe(row.run, "unverified", at, "DISMISS_SENT", BAND)
         } else {
@@ -155,6 +171,7 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
                 val row = BandRow(run, bandTag(install, run), due, zone.id, at, address, app)
                 if (runCatching { driver.set(row, checkNotNull(decision.time)) }.isSuccess) {
                     save(row)
+                    forgetRemoval(run, address, app)
                     status("unverified", "Inviato a Gadgetbridge, senza riscontro")
                     observe(run, "unverified", at, "SET_SENT", BAND)
                     recover(id, at)

@@ -81,6 +81,8 @@ jobs:
       - name: Compila, verifica e prepara APK
         run: |
           sha256sum --check ci/wrapper.sha256
+          export ROBOLECTRIC_JARS="$RUNNER_TEMP/robolectric"
+          bash ci/robolectric.sh
           ./gradlew --no-daemon --continue --console=plain :core:test :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug :app:assembleDebug :app:assembleRelease :sample:assembleDebug :sample:lintDebug
       - name: Controlla APK e firma di prova
         run: |
@@ -104,9 +106,15 @@ jobs:
         with:
           name: AlarmsEverywhere-${{ github.sha }}
           path: |
-            dist/AlarmsEverywhere-debug.apk
             dist/AlarmsEverywhere-preview.apk
             dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: Debug-${{ github.sha }}
+          path: dist/AlarmsEverywhere-debug.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

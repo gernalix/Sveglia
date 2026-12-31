@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.AlarmOff
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -141,7 +142,8 @@ fun LazyListScope.agenda(ui: Ui, data: Snapshot, issues: List<String>, tick: Lon
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     }
     item { NextPanel(ui, data, planned.firstOrNull(), tick) }
-    if (planned.isEmpty()) item {
+    val disabled = data.catalog.manual.values.filterNot { it.first.enabled }.sortedBy { it.first.due }
+    if (planned.isEmpty() && disabled.isEmpty()) item {
         Panel(onClick = { ui.go(Page.EVENTS) }) {
             TitleLine(if (data.settings["google"] == "1") "Scegli un evento" else "Collega Google Calendar",
                 "Associa sveglie agli appuntamenti futuri.")
@@ -157,6 +159,18 @@ fun LazyListScope.agenda(ui: Ui, data: Snapshot, issues: List<String>, tick: Lon
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Apri")
                 }
                 Destinations(data, row, false)
+            }
+        }
+    }
+    if (disabled.isNotEmpty()) item {
+        Text("Disattivate", Modifier.padding(top = 8.dp), style = type.titleMedium, fontWeight = FontWeight.Bold)
+    }
+    items(disabled, key = { "off:" + it.first.id }) { (row, _) ->
+        Panel(onClick = { ui.editor = Editor.Manual(row.id) }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Icon(Icons.Outlined.AlarmOff, null, tint = scheme.onSurfaceVariant)
+                TitleLine(row.title, format(row.due, "d MMM yyyy · HH:mm"), Modifier.weight(1f))
+                TextButton(onClick = { ui.editor = Editor.Manual(row.id) }) { Text("Riattiva") }
             }
         }
     }
@@ -182,7 +196,7 @@ fun DetailDialog(ui: Ui, data: Snapshot, run: String) {
         if (confirm) {
             Warning("Conferma disattivazione di questa sveglia") {
                 ui.save("Sveglia disattivata") {
-                    if (item == null) deleteManual(spec.id)
+                    if (item == null) disableManual(spec.id)
                     else customize(item.key, data.catalog.plans(item).map { it.spec }.filter { it.id != spec.id })
                 }
             }
@@ -198,10 +212,13 @@ fun HistoryPage(ui: Ui, data: Snapshot) {
     var outcome by remember { mutableStateOf<String?>(null) }
     var selectedRule by remember { mutableStateOf<String?>(null) }
     var filters by remember { mutableStateOf(false) }
+    val savedRules = (data.history.mapNotNull { past ->
+        past.rule?.let { it to (past.ruleName ?: originText(past.origin, data.catalog, it)) }
+    } + data.catalog.rules.map { it.id to it.name }).distinctBy { it.first }
     val rows = data.history.filter {
         (day == null || dateTime(it.due).toLocalDate() == day) &&
             (device == null || device in it.targets.split(",")) && (outcome == null || it.outcome == outcome) &&
-            (it.title.contains(search, true) || originText(it.origin, data.catalog, it.rule).contains(search, true)) &&
+            (it.title.contains(search, true) || (it.ruleName ?: originText(it.origin, data.catalog, it.rule)).contains(search, true)) &&
             (selectedRule == null || it.rule == selectedRule)
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -229,11 +246,11 @@ fun HistoryPage(ui: Ui, data: Snapshot) {
                         Choice(stateText(s), outcome == s) { outcome = if (outcome == s) null else s }
                     }
                 }
-                if (data.catalog.rules.isNotEmpty()) {
+                if (savedRules.isNotEmpty()) {
                     Text("Regola")
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        data.catalog.rules.forEach { r ->
-                            Choice(r.name, selectedRule == r.id) { selectedRule = if (selectedRule == r.id) null else r.id }
+                        savedRules.forEach { (id, name) ->
+                            Choice(name, selectedRule == id) { selectedRule = if (selectedRule == id) null else id }
                         }
                     }
                 }
@@ -246,11 +263,17 @@ fun HistoryPage(ui: Ui, data: Snapshot) {
         items(rows, key = { it.run }) { r ->
             Panel(onClick = { ui.editor = Editor.TraceView(r.run) }) {
                 Text(format(r.due, "d MMM · HH:mm") + "   " + stateText(r.outcome), color = scheme.primary)
-                TitleLine(r.title, originText(r.origin, data.catalog, r.rule))
+                TitleLine(r.title, r.ruleName ?: originText(r.origin, data.catalog, r.rule))
             }
         }
         item { Box(Modifier.height(20.dp)) }
     }
+}
+
+private fun elapsedText(ms: Long): String = when {
+    ms < 1000 -> "$ms ms"
+    ms < 60_000 -> "${ms / 1000},${ms % 1000 / 100} s"
+    else -> "${ms / 60_000} min ${ms % 60_000 / 1000} s"
 }
 
 @Composable
@@ -258,12 +281,18 @@ fun TraceDialog(ui: Ui, data: Snapshot, run: String) {
     val r = data.history.find { it.run == run } ?: return
     val traces = data.traces.filter { it.run == run }
     SimpleDialog(r.title, ui::close) {
-        TitleLine("Prevista · " + format(r.due, "dd/MM/yyyy HH:mm:ss"), originText(r.origin, data.catalog, r.rule))
+        TitleLine("Prevista · " + format(r.due, "dd/MM/yyyy HH:mm:ss"), r.ruleName ?: originText(r.origin, data.catalog, r.rule))
         val first = traces.filter { it.state == "fired" }.minOfOrNull { it.at }
         val last = traces.filter { it.state == "stopped" }.maxOfOrNull { it.at }
         if (r.requestedBy != null) Text("Arresto richiesto da " + data.name(r.requestedBy))
-        if (first != null && r.requested != null && r.requested >= first) Text("Reazione · " + (r.requested - first) / 1000 + " s")
-        if (first != null && last != null && last >= first) Text("Durata osservata · " + (last - first) / 1000 + " s")
+        val startedHere = traces.firstOrNull { it.state == "fired" && it.device == r.requestedBy }?.at
+        if (startedHere != null && r.requested != null && r.requested >= startedHere)
+            Text("Reazione · " + elapsedText(r.requested - startedHere))
+        if (first != null && last != null && last >= first) {
+            val multiple = traces.filter { it.state == "fired" }.map { it.device }.distinct().size > 1
+            Text((if (multiple) "Durata stimata · " else "Durata osservata · ") + elapsedText(last - first))
+            if (multiple) Text("Gli orologi dei dispositivi possono essere sfalsati.", style = type.bodySmall)
+        }
         if (r.error != null) Text(r.error, color = scheme.error)
         if (traces.lastOrNull { it.device == DESKTOP }?.state == "fired") {
             Button(onClick = {
@@ -276,6 +305,10 @@ fun TraceDialog(ui: Ui, data: Snapshot, run: String) {
                 val events = traces.filter { it.device == device }
                 events.forEach { e -> Text(format(e.at, "dd/MM HH:mm:ss") + " · " + stateText(e.state) +
                     (e.error?.let { " · $it" } ?: ""), style = type.bodyMedium) }
+                val start = events.firstOrNull { it.state == "fired" }?.at
+                val end = events.lastOrNull { it.state == "stopped" }?.at
+                if (start != null && end != null && end >= start)
+                    Text("Durata · " + elapsedText(end - start), style = type.labelLarge)
                 if (device == BAND || events.none { it.state in listOf("fired", "missed") })
                     Text("Attivazione non verificabile", color = scheme.onSurfaceVariant)
             }

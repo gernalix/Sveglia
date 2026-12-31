@@ -10,10 +10,13 @@ data class Catalog(
     val manual: Map<String, Pair<ManualRow, Spec>> = emptyMap(),
 ) {
     fun plans(item: Occurrence) = planFor(item, policies[item.key], policies[item.masterKey], rules)
-    fun plans(): List<Plan> = items.flatMap { plans(it) } + manual.values.map { (row, spec) ->
+    fun plans(): List<Plan> = items.flatMap { plans(it) } + manual.values.filter { it.first.enabled }.map { (row, spec) ->
         Plan(stableId("manual", row.id), row.title, row.due, spec, row.origin)
     }
 }
+
+fun Store.snapshotHistory(row: Scheduled, state: String): Past =
+    Past.from(row, state).copy(ruleName = row.rule?.let { id -> rules().find { it.id == id }?.name })
 
 fun Store.catalog(): Catalog {
     val events = events().associateBy { it.key }
@@ -95,7 +98,7 @@ fun Store.applyConfig(key: String, data: JSONObject?) {
 fun Store.relayEnabled() = !option("endpoint").isNullOrBlank() && !option("device").isNullOrBlank()
 
 fun Store.queue(kind: String, key: String, data: JSONObject?, at: Long, id: String = freshId()): String? {
-    if (kind != "calendar" && !relayEnabled()) return null
+    if (kind != "calendar" && !relayEnabled() && option("paired").isNullOrBlank()) return null
     val previous = if (kind == "config") pending().count { it.kind == "config" && it.key == key } else 0
     val base = if (kind == "config") (head(key)?.revision ?: 0L) + previous else 0L
     save(Pending(id, kind, key, data?.toString() ?: "null", base, at))

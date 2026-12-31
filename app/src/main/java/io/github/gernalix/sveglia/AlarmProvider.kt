@@ -58,6 +58,7 @@ class ExternalApi(private val repo: Repository) {
         fun status(): Bundle {
             val state = when {
                 row == null -> "not_found"
+                !row.enabled -> "disabled"
                 active?.state == "active" -> "ringing"
                 past != null -> past.outcome
                 active == null -> "pending"
@@ -84,7 +85,7 @@ class ExternalApi(private val repo: Repository) {
             "v1.create", "v1.update", "v1.fire" -> {
                 if (method == "v1.update" && row == null) return@read response("not_found")
                 if (row != null && method != "v1.update") return@read status()
-                if (past != null || active?.state == "active") return@read status()
+                if (row?.enabled == false || past != null || active?.state == "active") return@read status()
                 if (!repo.clock.available()) return@read response("exact_alarm_required")
                 val time = now()
                 val due = if (method == "v1.fire") time + 900 else extras.getLong("at")

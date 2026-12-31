@@ -48,7 +48,9 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
         val repo = Repository.get(applicationContext)
         val address = inputData.getString("address")
         if (address != null && !repo.read {
-                option("bandEnabled") == "1" && address == stableId("address", option("bandAddress").orEmpty())
+                (option("bandEnabled") == "1" && address == stableId("address", option("bandAddress").orEmpty())) ||
+                    removals().any { address == stableId("address", it.address) } ||
+                    band().any { address == stableId("address", it.address) }
             }) return@withContext Result.success()
         val force = inputData.getBoolean("force", false)
         val sync = SyncEngine(repo)

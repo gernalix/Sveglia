@@ -40,6 +40,43 @@ class DatabaseTest {
         dao.clearEvents("calendar")
         assertNull(dao.event("key"))
     }
+    @Test fun migrateReleasedV2FileWithDisabledAlarmsAndRuleAttribution() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val name = "upgrade-2.db"
+        val stream = checkNotNull(javaClass.classLoader!!.getResourceAsStream("io.github.gernalix.sveglia.PhoneDb/2.json"))
+        val schema = org.json.JSONObject(stream.bufferedReader().use { it.readText() }).getJSONObject("database")
+        ctx.deleteDatabase(name)
+        try {
+            ctx.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { sql ->
+                for (entity in schema.getJSONArray("entities").objects()) {
+                    val table = entity.getString("tableName")
+                    sql.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                    for (index in entity.optJSONArray("indices")?.objects().orEmpty()) {
+                        sql.execSQL(index.getString("createSql").replace("\${TABLE_NAME}", table)
+                            .replace("\${INDEX_NAME}", index.getString("name")))
+                    }
+                }
+                sql.execSQL("INSERT INTO manual VALUES ('m','Prova',600000,'manual',NULL)")
+                sql.execSQL("INSERT INTO rules VALUES ('r','Test',2,1,1,0)")
+                sql.execSQL("INSERT INTO history(run,alarm,due,title,origin,rule,targets,outcome) " +
+                    "VALUES ('id','a',60000,'Evento','calendar','r','android','stopped')")
+                sql.version = 2
+            }
+            val migrated = Room.databaseBuilder(ctx, PhoneDb::class.java, name)
+                .addMigrations(PhoneDb.upgrade3).allowMainThreadQueries().build()
+            try {
+                val store = migrated.store()
+                val manual = checkNotNull(store.manual("m"))
+                assertEquals(true, manual.enabled)
+                store.save(manual.copy(enabled = false))
+                assertEquals(false, store.manual("m")?.enabled)
+                assertEquals("Test", store.past("id")?.ruleName)
+                assertEquals(0, store.removals().size)
+                migrated.openHelper.writableDatabase.query("PRAGMA foreign_key_check").use { assertEquals(0, it.count) }
+            } finally { migrated.close() }
+        } finally { ctx.deleteDatabase(name) }
+    }
+
     @Test fun migrateWithoutLosingSettings() {
         val sql = db.openHelper.writableDatabase
         dao.save(Setting("threshold", "8"))

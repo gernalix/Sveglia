@@ -1,6 +1,7 @@
 package io.github.gernalix.sveglia
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -64,7 +65,7 @@ data class ConditionRow(val rule: String, val position: Int, val field: String, 
 
 @Entity(tableName = "manual", indices = [Index("owner")])
 data class ManualRow(@PrimaryKey val id: String, val title: String, val due: Long,
-                     val origin: String, val owner: String? = null)
+                     val origin: String, val owner: String? = null, @ColumnInfo(defaultValue = "1") val enabled: Boolean = true)
 
 @Entity(tableName = "specs", primaryKeys = ["parent", "id"])
 data class SpecRow(
@@ -106,7 +107,7 @@ data class Past(
     @PrimaryKey val run: String, val alarm: String, val due: Long, val title: String, val origin: String,
     val occurrence: String?, val rule: String?, val targets: String, val outcome: String,
     val started: Long? = null, val stopped: Long? = null, val requestedBy: String? = null, val requested: Long? = null,
-    val error: String? = null,
+    val error: String? = null, val ruleName: String? = null,
 ) {
     companion object {
         fun from(s: Scheduled, outcome: String) = Past(s.run, s.alarm, s.due, s.title, s.origin, s.occurrence,
@@ -125,6 +126,12 @@ data class StopRow(@PrimaryKey val run: String, val device: String, val at: Long
 @Entity(tableName = "band")
 data class BandRow(@PrimaryKey val run: String, val tag: String, val due: Long, val zone: String,
                    val sent: Long, val address: String, val app: String)
+
+@Entity(tableName = "band_removals", primaryKeys = ["run", "address", "app"])
+data class BandRemoval(val run: String, val tag: String, val due: Long, val zone: String,
+                       val sent: Long, val address: String, val app: String) {
+    fun original() = BandRow(run, tag, due, zone, sent, address, app)
+}
 
 @Entity(tableName = "heads")
 data class Head(@PrimaryKey val key: String, val revision: Long, val conflict: String? = null)
@@ -173,6 +180,10 @@ interface Store {
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun trace(row: Trace): Long
     @Insert(onConflict = OnConflictStrategy.IGNORE) fun mark(row: StopRow): Long
     @Upsert fun save(row: BandRow)
+    @Upsert fun save(row: BandRemoval)
+    @Query("SELECT * FROM band_removals") fun removals(): List<BandRemoval>
+    @Query("DELETE FROM band_removals WHERE run=:run AND address=:address AND app=:app")
+    fun forgetRemoval(run: String, address: String, app: String)
     @Upsert fun save(row: Head)
     @Upsert fun save(row: Pending)
     @Upsert fun save(row: Receipt)
@@ -239,10 +250,10 @@ interface Store {
 @Database(
     entities = [CalRow::class, EventRow::class, OccRow::class, PolicyRow::class, RuleRow::class,
         ConditionRow::class, ManualRow::class, SpecRow::class, TargetRow::class, DeviceRow::class,
-        Scheduled::class, Programming::class, Past::class, Trace::class, StopRow::class, BandRow::class,
+        Scheduled::class, Programming::class, Past::class, Trace::class, StopRow::class, BandRow::class, BandRemoval::class,
         Head::class, Pending::class, Receipt::class, Attempt::class, Incident::class, Alert::class,
         AppGrant::class, Setting::class],
-    version = 2, exportSchema = true,
+    version = 3, exportSchema = true,
 )
 abstract class PhoneDb : RoomDatabase() {
     abstract fun store(): Store
@@ -252,7 +263,16 @@ abstract class PhoneDb : RoomDatabase() {
                 db.execSQL("CREATE TABLE IF NOT EXISTS alerts (id TEXT NOT NULL PRIMARY KEY, message TEXT NOT NULL, nextTry INTEGER NOT NULL, attempts INTEGER NOT NULL)")
             }
         }
+        val upgrade3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE manual ADD COLUMN enabled INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE history ADD COLUMN ruleName TEXT")
+                db.execSQL("UPDATE history SET ruleName=(SELECT name FROM rules WHERE rules.id=history.rule) WHERE rule IS NOT NULL")
+                db.execSQL("CREATE TABLE band_removals (run TEXT NOT NULL, tag TEXT NOT NULL, due INTEGER NOT NULL, " +
+                    "zone TEXT NOT NULL, sent INTEGER NOT NULL, address TEXT NOT NULL, app TEXT NOT NULL, PRIMARY KEY(run,address,app))")
+            }
+        }
         fun open(context: Context) = Room.databaseBuilder(context, PhoneDb::class.java, "sveglia.db")
-            .addMigrations(upgrade).build()
+            .addMigrations(upgrade, upgrade3).build()
     }
 }
