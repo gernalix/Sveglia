@@ -1,0 +1,13 @@
+{
+  "id": "test_instance_moved",
+  "etag": "etag-instance-1",
+  "recurringEventId": "test_series",
+  "originalStartTime": {"dateTime":"2026-03-29T10:00:00+02:00", "timeZone":"Europe/Rome"},
+  "start": {"dateTime":"2026-03-30T10:00:00+02:00","timeZone":"Europe/Rome"},
+  "end": {"dateTime":"2026-03-30T11:00:00+02:00","timeZone":"Europe/Rome"},
+  "summary":"Visita di esempio",
+  "description":"Appuntamento sintetico",
+  "location":"Centro di prova",
+  "organizer":{"email":"ufficio@example.invalid"},
+  "status":"confirmed"
+}

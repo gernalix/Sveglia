@@ -1,0 +1,14 @@
+{
+  "v":1,"id":"rule-test","name":"Visite di prova","priority":20,"enabled":true,"any":false,"exclude":false,
+  "conditions":[
+    {"field":"keywords","value":"Visita,controllo","not":false},
+    {"field":"weekday","value":"1,2,3,4,5","not":false},
+    {"field":"time","value":"08:00-11:00","not":false},
+    {"field":"recurring","value":"true","not":false},
+    {"field":"place","value":"remoto","not":true}
+  ],
+  "alarms":[
+    {"id":"early","a":"start","m":-120,"d":["android","fedora","band"],"s":"pulse","v":true,"p":90,"x":true},
+    {"id":"late","a":"end","m":-90,"d":["android"],"s":"system","v":false,"p":100,"x":false}
+  ]
+}
