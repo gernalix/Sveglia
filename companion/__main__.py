@@ -163,6 +163,9 @@ def command(db, args):
     elif args.cmd == "provision":
         vault.provision(args.field, args.reference or input("Riferimento 1Password NOME/CAMPO · ").strip())
     elif args.cmd == "oauth":
+        print("Alarms Everywhere leggerà l'elenco dei calendari e gli eventi dei calendari scelti "
+              "per programmare le sveglie. I dati restano disponibili sul computer anche offline.\n"
+              "Informativa su https://github.com/gernalix/Sveglia/blob/main/docs/PRIVACY.md", flush=True)
         oauth.authorize()
         print("Consenso Google salvato. Calendar API ha risposto.")
     elif args.cmd == "oauth-check":

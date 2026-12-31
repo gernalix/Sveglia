@@ -42,7 +42,7 @@ class OAuthTests(unittest.TestCase):
         self.assertNotIn("client_secret", fields)
         self.assertNotIn("code_verifier", fields)
         self.assertEqual(["https://www.googleapis.com/auth/calendar.calendarlist.readonly",
-                          "https://www.googleapis.com/auth/calendar.events"], fields["scope"][0].split())
+                          "https://www.googleapis.com/auth/calendar.events.readonly"], fields["scope"][0].split())
         self.auth = fields
         url = urllib.parse.urlsplit(fields["redirect_uri"][0])
         self.assertEqual(("http", "127.0.0.1", "/"), (url.scheme, url.hostname, url.path))
@@ -123,6 +123,36 @@ class OAuthTests(unittest.TestCase):
                  token="test-renewed")
         ], self.http.call_args_list)
         self.put.assert_not_called()
+
+    def test_write_permission_never_replaces_read_only_grant(self):
+        events_write = "https://www.googleapis.com/auth/calendar.events"
+        for granted in (oauth.SCOPE.split()[0] + " " + events_write, oauth.SCOPE + " " + events_write):
+            self.http.side_effect = [{**self.reply, "scope": granted}]
+            with self.subTest(granted=granted), self.assertRaises(oauth.AuthorizationError):
+                oauth.authorize()
+            self.callback.result(timeout=5)
+        self.assertTrue(all(c.args[0] == oauth.TOKEN_URL for c in self.http.call_args_list))
+        self.put.assert_not_called()
+
+    def test_refresh_rejects_excess_scope_but_accepts_any_order(self):
+        self.http.side_effect = [{**self.reply, "scope": oauth.SCOPE + " https://www.googleapis.com/auth/calendar"},
+                                 {**self.reply, "scope": " ".join(reversed(oauth.SCOPE.split()))}, self.api]
+        with self.assertRaises(oauth.AuthorizationError):
+            oauth.check_access()
+        self.assertEqual(self.http.call_count, 1)
+        oauth.check_access()
+        self.assertEqual(self.http.call_args_list[-1], call(oauth.CALENDAR_URL, token="test-access"))
+        self.put.assert_not_called()
+
+    def test_cli_explains_local_storage_before_opening_browser(self):
+        out = io.StringIO()
+        with redirect_stdout(out), patch.object(oauth, "authorize", side_effect=oauth.AuthorizationError):
+            with self.assertRaises(oauth.AuthorizationError):
+                cli.command(None, SimpleNamespace(cmd="oauth"))
+        self.assertIn("calendari scelti", out.getvalue())
+        self.assertIn("offline", out.getvalue())
+        self.assertIn("/docs/PRIVACY.md", out.getvalue())
+        self.assertNotIn("salvato", out.getvalue())
 
     def test_missing_client_stops_before_launch(self):
         self.get.side_effect = ["test-client", RuntimeError("private-detail")]

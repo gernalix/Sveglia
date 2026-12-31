@@ -38,6 +38,10 @@ L'anteprima non consente il debug. La chiave temporanea della CI non è recupera
 
 Per le sveglie manuali sul telefono non servono account, server o altre applicazioni. Il repository, l'identificativo tecnico e il comando del companion conservano il nome `Sveglia`.
 
+## Prima di collegare Google
+
+Il collegamento è facoltativo. Fedora chiede la sola lettura. Android può anche salvare le impostazioni delle sveglie negli eventi modificabili. Entrambi conservano i dati selezionati per funzionare offline. L’[informativa sulla privacy](docs/PRIVACY.md) descrive i dati, le integrazioni facoltative e come rimuovere l'accesso e le copie locali.
+
 ## Limiti da conoscere
 
 - Il telefono deve essere acceso. Revoca delle autorizzazioni, arresto forzato e restrizioni di sistema possono impedire l'esecuzione. Il volume della singola sveglia è relativo allo stream sveglie Android.

@@ -11,7 +11,8 @@ from . import vault
 from .net import RemoteError, request
 
 TOKEN_URL = "https://oauth2.googleapis.com/token"
-SCOPE = "https://www.googleapis.com/auth/calendar.calendarlist.readonly https://www.googleapis.com/auth/calendar.events"
+SCOPE = ("https://www.googleapis.com/auth/calendar.calendarlist.readonly "
+         "https://www.googleapis.com/auth/calendar.events.readonly")
 CALENDAR_URL = "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1&fields=kind"
 
 
@@ -33,8 +34,8 @@ def _token(response):
         raise AuthorizationError("Google non ha restituito un accesso valido.")
     # Il server può omettere scope quando coincide con la richiesta (RFC 6749, 5.1).
     granted = response.get("scope", SCOPE)
-    if not isinstance(granted, str) or not set(SCOPE.split()) <= set(granted.split()):
-        raise AuthorizationError("Riesegui sveglia oauth e consenti sia l'elenco dei calendari sia gli eventi.")
+    if not isinstance(granted, str) or set(SCOPE.split()) != set(granted.split()):
+        raise AuthorizationError("Riesegui sveglia oauth e consenti solo la lettura di calendari ed eventi.")
     return token
 
 
