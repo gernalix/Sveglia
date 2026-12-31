@@ -32,3 +32,5 @@ Il primo tentativo completo [b99bfbc](https://github.com/gernalix/Sveglia/action
 ## Primo APK completo
 
 La [build f65c3d4](https://github.com/gernalix/Sveglia/actions/runs/52922769629) ha completato i tre job, 17 test JVM e 18 Python. Verificati i digest degli artifact, la firma dei tre APK di prova e i rendering delle sei sezioni. La prima esecuzione fisica ha evidenziato la necessità di Espresso 3.7 su Android 17 e un caso senza suggerimenti Autofill. Prossimo passo · convalidare gli aggiornamenti su un pacchetto QA isolato e verificare la propagazione degli arresti con dati effimeri.
+
+Il run [7f2afb2](https://github.com/gernalix/Sveglia/actions/runs/52924795263) ha ricevuto HTTP 429 dal mirror Maven scaricando Android 11 per Robolectric. Configurata l’origine Maven Central e separata la produzione degli APK QA dalle verifiche JVM. Prossimo passo · convalidare entrambe le build e i test su hardware con consenso.

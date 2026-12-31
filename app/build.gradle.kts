@@ -28,7 +28,12 @@ android {
         abortOnError = true
         checkReleaseBuilds = true
     }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+        }
+    }
     sourceSets["androidTest"].assets.srcDir("schemas")
 }
 kotlin { jvmToolchain(17) }

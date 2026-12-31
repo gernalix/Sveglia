@@ -2,15 +2,34 @@
 import argparse
 import json
 import os
+import subprocess
 import tempfile
 import time
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
 
-from companion.audio import NORMAL, PipeWire, pactl
+from companion.audio import NORMAL, PipeWire
 from companion.service import Engine
 from companion.storage import apply_config, now_ms, open_db, replan, stop
+
+
+def observe_player(player):
+    """pw-play è un client nativo PipeWire. Il bridge Pulse non mostra sempre il suo PID."""
+    if player.poll() is not None:
+        return False
+    graph = json.loads(subprocess.check_output(["pw-dump"], timeout=3))
+    clients = {item["id"] for item in graph if item["type"].endswith(":Client")
+               and str(item.get("info", {}).get("props", {}).get("application.process.id")) == str(player.pid)}
+    for item in graph:
+        if not item["type"].endswith(":Node"):
+            continue
+        info = item.get("info", {})
+        props = info.get("props", {})
+        if info.get("state") == "running" and props.get("media.class") == "Stream/Output/Audio":
+            if props.get("client.id") in clients or str(props.get("application.process.id")) == str(player.pid):
+                return True
+    return False
 
 
 def main():
@@ -41,10 +60,9 @@ def main():
                 engine.tick()
                 run, player = next(iter(engine.audio.players.items()))
                 snapshot = driver.snapshot(name)
-                streams = json.loads(pactl("-f", "json", "list", "sink-inputs"))
-                active = any(str(s.get("properties", {}).get("application.process.id")) == str(player.pid)
-                             and not s.get("corked", False) for s in streams)
-                time.sleep(1.0)
+                time.sleep(0.35)
+                active = observe_player(player)
+                time.sleep(0.65)
                 with db:
                     stop(db, run, "fedora", now_ms())
                 engine.tick()

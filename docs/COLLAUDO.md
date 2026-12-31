@@ -1,0 +1,75 @@
+# Prove su dispositivi fisici
+
+Le prove strumentali richiedono un dispositivo reale autorizzato. La CI pubblica usa dati sintetici e non interagisce con hardware personale. Gli APK del client dimostrativo, dei test e dell'app da provare devono provenire dalla **stessa esecuzione**. Non disinstallare una versione con dati da conservare per cambiare firma.
+
+## Preparazione
+
+1. Concorda l'orario, libera gli altoparlanti da cuffie e auricolari e prepara il comando di arresto. Interrompi la prova se il dispositivo è in uso per altre attività. Registra solo versione, condizioni, esito e tempi relativi in un verbale privato.
+2. Verifica SHA-256 e firma. In Android usa **Impostazioni** dell'app per aprire i pannelli di sistema. Autorizza, se desiderato, sveglie e promemoria, notifiche e schermo intero. Mantieni attive le protezioni del sistema. Se l'installazione è bloccata fermati.
+3. Per il test strumentale esegui il runner sotto, selezionando con `ANDROID_SERIAL` il dispositivo fisico autorizzato. I test normali non fanno suonare gli allarmi. La variante separata **Alarms Everywhere QA** usa il suffisso `.qa` nel package e nel provider. Non collegarvi account reali.
+
+```sh
+adb install AlarmsEverywhere-debug.apk
+adb install -t AlarmsEverywhere-tests.apk
+adb install Client-demo.apk
+adb shell am instrument -w -e class io.github.gernalix.sveglia.DeviceChecks \
+  io.github.gernalix.sveglia.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Per le prove isolate del pacchetto QA, scarica l'artifact **Physical-QA** dello stesso run e installa i due APK al suo interno.
+
+```sh
+adb install debug/app-debug.apk
+adb install -t androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -e class io.github.gernalix.sveglia.DeviceChecks \
+  io.github.gernalix.sveglia.qa.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Verifica i permessi anche per QA. Con la finestra di test aperta puoi eseguire la prova esplicitamente udibile. Imposta il telefono nelle condizioni da verificare prima della scadenza. La prova chiede l'arresto dalla stessa app dopo circa 1,35 secondi. Se qualcosa non funziona, utilizza **Arresta** sul telefono.
+
+```sh
+adb shell am instrument -w -e class io.github.gernalix.sveglia.AlarmAcceptance \
+  -e audible yes -e delay 30 \
+  io.github.gernalix.sveglia.qa.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Prima di scollegare la rete, considera che il debug wireless può interrompersi. Preferisci il cavo per le verifiche di assenza rete. La prova manuale si svolge anche senza ADB. Non disattivare forzatamente reti, Bluetooth o protezioni tramite script.
+
+## Companion e collegamento isolato
+
+Dal checkout sul computer con gli strumenti Fedora, OpenSSL, `pw-dump` e ADB, avvia le due prove separatamente. Entrambe portano l'uscita al **100%**. Esegui solo con l'utente presente, l'uscita appropriata e nessun altro flusso attivo.
+
+```sh
+python3 -m tools.fedora_acceptance --confirm-audible
+python3 -m tools.paired_acceptance --confirm-audible
+```
+
+La prima imposta un livello di partenza inferiore al massimo, esegue un ciclo del motore e confronta ogni canale e il mute dopo lo stop. Un blocco finale ripristina lo stato precedente alla prova. La seconda usa il package QA e un relay TLS temporaneo su `127.0.0.1`, collegato al telefono tramite il solo inoltro ADB. Il processo di test accetta il certificato effimero e verifica il nome dell'host. La configurazione di fiducia del sistema non cambia. I token sintetici e l'archivio di prova sono indipendenti dai profili d'uso. Questo controllo non misura la latenza su Internet tra reti diverse.
+
+## Matrice di accettazione
+
+Marca come superata una prova soltanto se disponi delle evidenze indicate. Annota separatamente i casi bloccati, non eseguiti o con esito solo parziale.
+
+| N. | Prova | Evidenza da raccogliere |
+| --- | --- | --- |
+| 1 | Crea una sveglia tra due minuti e spegni lo schermo | Schermo spento prima della scadenza, suono ripetuto e arresto esplicito |
+| 2 | Attiva Non disturbare consentendo le sveglie, ripeti e ripristina la modalità iniziale | Filtro attivo, udibilità osservata, arresto e storico |
+| 3 | Dopo la programmazione disconnetti i dati e il Wi-Fi, poi ripristinali | Assenza di rete alla scadenza, suono e storico locale |
+| 4 | Controlla Protezione avanzata prima e dopo installazione e prove | Stato attivo in entrambi i momenti, nessuna deroga |
+| 5 | Usa la prova audio Fedora da un livello ridotto | Tutti i canali a 65536, mute disattivato, flusso attivo e ascolto |
+| 6 | Arresta su Fedora, prova anche con due sveglie sovrapposte | Ripristino degli interi originali per canale e mute solo all'ultimo stop |
+| 7 | Programma su telefono e computer con un ID comune | Due attivazioni osservate, orari e scarto rispetto alla scadenza |
+| 8 | Arresta dal telefono durante la prova doppia | Richiesta del telefono ricevuta dal computer, arresto del processo, volume ripristinato e telemetria di ritorno |
+| 9 | Con l'API Gadgetbridge attiva verifica prima gli slot liberi. Crea una singola sveglia a cinque minuti, quindi spostala | Verifica visiva dell'ora sul bracciale e delle sveglie personali intatte, verifica separata della cancellazione |
+| 10 | Programma una nuova sveglia nativa, controllala sulla Band e scollega davvero il Bluetooth | Vibrazione osservata con Bluetooth scollegato, arresto sul bracciale, successiva riconnessione |
+| 11 | In un calendario dedicato crea, sposta e cancella un evento sintetico | Una sola programmazione aggiornata su ogni client, nessuna attivazione all'ora cancellata |
+| 12 | Cambia solo una data di una serie e poi ripristina l'ereditarietà | Variazione limitata alla data originale anche se l'occorrenza è spostata |
+| 13 | Cambia tutte le occorrenze della serie | Le occorrenze ereditate seguono il master, le eccezioni restano valide e lo storico non cambia |
+| 14 | Usa il [client Android](API-ANDROID.md) prima e dopo aver concesso i permessi, poi revocali | Rifiuto iniziale, creazione, modifica, stato, cancellazione, avvio, stop e rifiuto dopo la revoca |
+| 15 | Con un bot e una chat di prova autorizzati imposta soglia 3 e provoca un errore di rete controllato | Nessun invio al primo e secondo errore, un solo messaggio al terzo, eventuale ripristino senza segreti |
+| 16 | Confronta Storico con due dispositivi, prova i filtri per data, origine, esito, regola e destinatario | Tempi osservati, richiedente, durata e reazione coerenti. Nessuna vibrazione dedotta dal solo invio alla Band |
+| 17 | Tocca i campi protetti con 1Password attivo, poi prova la chiave | Suggerimento o selettore del provider visibile e coerente con il campo |
+| 18 | Scegli una voce Accesso dedicata e sintetica | Campo riempito e oscurato senza appunti, autenticazione eseguita dal provider |
+| 19 | Con un marcatore sintetico controlla file locali, SQLite, WAL, log del solo processo e Git | Il marcatore non deve comparire in chiaro. Verifica anche il test Keystore e la scansione dell'intera cronologia |
+
+Al termine ripristina i livelli, il Bluetooth, le reti e Non disturbare. Revoca i permessi del client di esempio. Non allegare alla CI pubblica screenshot, backup, dati di login o output diagnostici dei dispositivi.

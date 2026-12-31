@@ -28,6 +28,20 @@ class DeviceChecks {
         assertFalse(encrypted.contains(plaintext))
         assertEquals(plaintext, vault.open("device-test", encrypted))
         assertFalse(runCatching { vault.open("unrelated", encrypted) }.isSuccess)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        if (context.packageName.endsWith(".qa") && !vault.has(Secret.BACKEND)) {
+            try {
+                vault.put(Secret.BACKEND, plaintext)
+                assertEquals(plaintext, vault.read(Secret.BACKEND))
+                val prefs = context.getSharedPreferences("private-values", Context.MODE_PRIVATE)
+                assertFalse(prefs.all.values.any { it.toString().contains(plaintext) })
+                val db = context.getDatabasePath("sveglia.db")
+                for (suffix in listOf("", "-wal", "-shm")) {
+                    val file = java.io.File(db.path + suffix)
+                    if (file.isFile) assertFalse(file.readText(Charsets.ISO_8859_1).contains(plaintext))
+                }
+            } finally { vault.remove(Secret.BACKEND) }
+        }
     }
 
     @Test fun composeSemantics() {
