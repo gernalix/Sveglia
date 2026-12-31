@@ -16,7 +16,6 @@ from .audio import Audio, PipeWire
 from .google import Feed
 from .model import require, valid_id
 from .net import endpoint
-from .protocol import encode
 from .service import run_service
 from .storage import location, now_ms, open_db, replace_specs, replan, set_option, setting, stop
 
