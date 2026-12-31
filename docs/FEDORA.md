@@ -33,18 +33,27 @@ Avvia `sveglia setup` per l'interfaccia testuale. È possibile cambiare un campo
 
 Per ogni credenziale usa `sveglia provision CAMPO`. Alla richiesta inserisci il riferimento autorizzato `NOME/CAMPO` del [lettore 1Password](CREDENZIALI.md#lettore-1password-su-fedora). Per installazioni autonome puoi scegliere un riferimento `op://...` a un singolo campo. Non inserire il valore in chiaro nella shell. I campi ammessi sono `client_id`, `client_secret`, `device_token`, `bot_token`, `chat_id`. Il servizio audio opera anche se il gestore non è raggiungibile. Il portachiavi può richiedere lo sblocco dopo il login.
 
-Per Google abilita Calendar API in un progetto Google Cloud e crea un client OAuth **App desktop**. Predisponi client ID e client secret in 1Password. Poi esegui i passaggi seguenti.
+### Collegamento diretto a Google Calendar
+
+1. In un progetto dedicato di [Google Cloud](https://console.cloud.google.com/) abilita [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com). Configura il nome dell’app, l’assistenza e il contatto in Google Auth Platform. Per una prova personale esterna aggiungi il solo account autorizzato tra gli utenti di prova.
+2. Nella sezione di accesso ai dati usa soltanto gli ambiti `https://www.googleapis.com/auth/calendar.calendarlist.readonly` e `https://www.googleapis.com/auth/calendar.events`. Il primo consente la scelta dei calendari. Il secondo permette di leggere gli eventi e salvare le proprietà private degli allarmi.
+3. Nei [client OAuth](https://console.cloud.google.com/auth/clients) crea **App desktop** per Fedora. Custodisci l’ID e il segreto del client in due campi protetti in 1Password. Tieni i file personali fuori dal progetto e dagli artifact. Non usare il client Web, un account di servizio Google o le credenziali di un’altra applicazione.
+4. Per il telefono crea nello stesso progetto un secondo client di tipo **Android**. Usa il package `io.github.gernalix.sveglia` e la SHA-1 del certificato della build effettivamente installata. La mostra `apksigner verify --print-certs` sull’APK verificato. L’impronta dell’APK e quella del certificato sono diverse. La [firma di anteprima](https://github.com/gernalix/Sveglia/blob/main/docs/BUILD.md) cambia con la compilazione. In **Impostazioni → Google Calendar → Collega Google** scegli l’account e consenti i due ambiti. Non inserire il segreto del client desktop sul telefono.
+5. Su Fedora, nella sessione grafica dell’utente che esegue il servizio, completa il consenso separato. Inserisci i soli riferimenti ai campi di 1Password quando il programma li richiede.
 
 ```sh
 sveglia provision client_id
 sveglia provision client_secret
 sveglia oauth
+sveglia oauth-check
 sveglia calendars
 sveglia select 1 3
 systemctl --user restart sveglia.service
 ```
 
-Il browser di sistema completa OAuth con PKCE e ritorno su loopback. Il token di rinnovo va in Secret Service. Gli indici nell'esempio sono fittizi. Leggi l'elenco privato prima di scegliere. `select` sostituisce la selezione, senza numeri svuota l'elenco. Scegli su Fedora gli stessi calendari del telefono. Il companion legge autonomamente la finestra degli eventi e le proprietà private. Per regole automatiche personalizzate, configurazioni locali e sveglie manuali condivise occorre anche il relay. `sveglia logout` rimuove il token di rinnovo locale. Per revocare il consenso remoto usa la pagina di sicurezza dell'account Google.
+Il browser di sistema completa OAuth con PKCE e ritorno su loopback. Il companion verifica la risposta di Google e chiama Calendar API prima di sostituire il token di rinnovo in Secret Service. `sveglia oauth-check` verifica il rinnovo senza aprire il browser. Richiede solo il tipo di risposta a `calendarList.list`, senza nomi, indirizzi o eventi. Non modifica la selezione e non dimostra l’accesso in scrittura a un calendario specifico. In modalità esterna **Testing** Google [limita normalmente a sette giorni](https://developers.google.com/identity/protocols/oauth2#expiration) la durata dei token di rinnovo per questi ambiti. Se il consenso scade esegui di nuovo `sveglia oauth`.
+
+Gli indici nell'esempio sono fittizi. Leggi l'elenco privato prima di scegliere. `select` sostituisce la selezione, senza numeri svuota l'elenco. Scegli su Fedora gli stessi calendari del telefono. Il companion legge autonomamente la finestra degli eventi e le proprietà private. Per regole automatiche personalizzate, configurazioni locali e sveglie manuali condivise occorre anche il relay. `sveglia logout` rimuove il token di rinnovo locale. Per revocare il consenso remoto usa la pagina di sicurezza dell'account Google.
 
 ## Arresto e diagnostica
 

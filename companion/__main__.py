@@ -15,7 +15,7 @@ from . import oauth, vault
 from .audio import Audio, PipeWire
 from .google import Feed
 from .model import require, valid_id
-from .net import endpoint
+from .net import RemoteError, endpoint
 from .service import run_service
 from .storage import location, now_ms, open_db, replace_specs, replan, set_option, setting, stop
 
@@ -34,6 +34,7 @@ def parse():
     sub = cli.add_subparsers(dest="cmd", required=True)
     for name in ("serve", "recover", "doctor", "status", "history", "oauth", "logout", "calendars", "setup"):
         sub.add_parser(name)
+    sub.add_parser("oauth-check", help="Rinnova l'accesso e verifica Calendar senza mostrare dati personali")
     detach = sub.add_parser("unpair", help="Scollega il relay locale, a servizio fermo")
     detach.add_argument("--discard-pending", action="store_true", help="Scarta anche gli invii pendenti")
     secret = sub.add_parser("provision")
@@ -163,6 +164,10 @@ def command(db, args):
         vault.provision(args.field, args.reference or input("Riferimento 1Password NOME/CAMPO · ").strip())
     elif args.cmd == "oauth":
         oauth.authorize()
+        print("Consenso Google salvato. Calendar API ha risposto.")
+    elif args.cmd == "oauth-check":
+        oauth.check_access()
+        print("Accesso Google rinnovato. Calendar API ha risposto.")
     elif args.cmd == "logout":
         vault.forget("refresh_token")
     elif args.cmd in ("select", "calendars"):
@@ -214,6 +219,15 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except oauth.AuthorizationError as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)
+    except RemoteError as error:
+        if error.code in (400, 401):
+            print("Verifica il client Google Desktop e ripeti il consenso con sveglia oauth.", file=sys.stderr)
+        else:
+            print("Servizio remoto non disponibile. Codice", error.code, file=sys.stderr)
+        sys.exit(1)
     except (OSError, sqlite3.Error, ValueError, RuntimeError, subprocess.SubprocessError, KeyError) as error:
         print("Operazione non riuscita. Controlla configurazione e servizio con sveglia doctor.",
               type(error).__name__, file=sys.stderr)
