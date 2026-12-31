@@ -115,6 +115,8 @@ def run_trial(db, engine, cert, port):
             trial.terminate()
         result = trial.communicate(timeout=6)[0]
         for line in result.splitlines():
+            if "INSTRUMENTATION_STATUS: ae=" in line:
+                line = line[line.index("INSTRUMENTATION_STATUS: ae="):]
             if line.startswith(("INSTRUMENTATION_STATUS: ae=", "OK (", "Tests run:", "java.lang.")):
                 print(line[:170])
     entry = db.execute("SELECT * FROM history").fetchone()

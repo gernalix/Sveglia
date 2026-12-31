@@ -125,6 +125,8 @@ def main():
                           "io.github.gernalix.sveglia.CalendarAcceptance", "-e", "calendarFixture", encoded(data),
                           QA + ".test/androidx.test.runner.AndroidJUnitRunner"], capture_output=True, timeout=60, text=True)
     for line in run.stdout.splitlines():
+        if "INSTRUMENTATION_STATUS: ae=" in line:
+            line = line[line.index("INSTRUMENTATION_STATUS: ae="):]
         if line.startswith(("INSTRUMENTATION_STATUS: ae=", "OK (", "Tests run:")):
             print(line[:120])
     assert run.returncode == 0 and "OK (1 test)" in run.stdout and "CALENDAR_8_CLEAN" in run.stdout

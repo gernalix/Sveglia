@@ -60,8 +60,9 @@ class ScreenAcceptance {
         }
         val list = compose.onNode(hasScrollToIndexAction())
         fun show(label: String) {
-            list.performScrollToNode(hasText(label))
-            compose.onNodeWithText(label).assertIsDisplayed()
+            val result = hasText(label) and !hasSetTextAction()
+            list.performScrollToNode(result)
+            compose.onNode(result).assertIsDisplayed()
         }
         fun tap(label: String) {
             list.performScrollToNode(hasText(label))
