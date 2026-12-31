@@ -5,9 +5,15 @@ import unittest
 
 from tools.alert_acceptance import exercise
 from tools.calendar_acceptance import desktop, encoded, scenario
+from tools.paired_acceptance import overlap_ms
 
 
 class PhysicalFixtures(unittest.TestCase):
+    def test_two_fired_records_do_not_imply_simultaneous_playback(self):
+        self.assertEqual(-500, overlap_ms(10100, 10400, 12000, 12600, 3000))
+        self.assertEqual(1250, overlap_ms(10100, 13000, 12000, 14350, 3000))
+        self.assertEqual(2400, overlap_ms(10100, 13000, 6000, 8400, -4500))
+
     def test_loopback_failure_threshold_persistence_and_recovery(self):
         counts, _ = exercise()
         self.assertEqual([0, 0, 1, 1, 1], counts)

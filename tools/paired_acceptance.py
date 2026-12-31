@@ -76,6 +76,11 @@ def clock_sample():
     return min(readings)
 
 
+def overlap_ms(desktop_start, desktop_stop, phone_start, phone_stop, clock_offset):
+    """Stima la durata in comune sulla scala del computer. Un valore negativo segnala un intervallo vuoto."""
+    return min(desktop_stop, phone_stop - clock_offset) - max(desktop_start, phone_start - clock_offset)
+
+
 def run_trial(db, engine, cert, port):
     with db:
         set_option(db, "endpoint", f"https://127.0.0.1:{port}")
@@ -87,7 +92,7 @@ def run_trial(db, engine, cert, port):
     assert adb("shell", "pm", "path", QA + ".test").startswith("package:")
     command = ["adb", "shell", "am", "instrument", "-w", "-e", "class",
                "io.github.gernalix.sveglia.AlarmAcceptance", "-e", "audible", "yes",
-               "-e", "qaPort", str(port), "-e", "qaCertificate", cert,
+               "-e", "ringMs", "3800", "-e", "qaPort", str(port), "-e", "qaCertificate", cert,
                QA + ".test/androidx.test.runner.AndroidJUnitRunner"]
     rtt, offset = clock_sample()
     player_seen = loud = False
@@ -122,19 +127,25 @@ def run_trial(db, engine, cert, port):
     entry = db.execute("SELECT * FROM history").fetchone()
     if not entry or not entry["started"] or not entry["stopped"]:
         raise RuntimeError("Nessuna coppia di attivazione e arresto")
-    states = {(r["device"], r["state"]) for r in db.execute("SELECT device,state FROM telemetry")}
+    states = {(r["device"], r["state"]): r["at"] for r in db.execute(
+        "SELECT device,state,at FROM telemetry WHERE run=? ORDER BY at", (entry["run"],))}
     both = all((device, state) in states for device in ("android", "fedora") for state in ("fired", "stopped"))
+    assert both, "Telemetria incompleta per la stessa attivazione"
     request = db.execute("SELECT requested FROM stops WHERE run=?", (entry["run"],)).fetchone()
     assert 'QA_PRIVATE_SCAN_OK' in result
-    mobile = db.execute("SELECT at FROM telemetry WHERE device='android' AND state='fired'").fetchone()
+    mobile = states["android", "fired"]
+    common = overlap_ms(entry["started"], entry["stopped"], mobile, states["android", "stopped"], offset)
     print(json.dumps(dict(output_100=loud, player_running=player_seen, both_logged=both,
                           stopped_by=entry["requested_by"], desktop_start_ms=entry["started"] - entry["due"],
                           clock_offset_ms=offset, sampling_rtt_ms=rtt,
                           remote_stop_estimate_ms=entry["stopped"] - request[0] + offset if request else None,
-                          start_gap_estimate_ms=entry["started"] - mobile[0] + offset if mobile else None,
+                          start_gap_estimate_ms=entry["started"] - mobile + offset,
+                          overlap_estimate_ms=common,
                           duration_ms=entry["stopped"] - entry["started"])))
     assert loud and player_seen and both and "OK (1 test)" in result
     assert entry["requested_by"] == "android" and entry["outcome"] == "stopped"
+    assert request and entry["started"] < request[0] - offset, "Stop prima dell'avvio sul computer"
+    assert common > rtt, "Durata simultanea insufficiente rispetto all'incertezza della misura"
     assert not db.execute("SELECT * FROM audio_snapshot").fetchall()
 
 
