@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.gms.auth.api.identity.Identity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -124,6 +126,17 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         volumeControlStream = AudioManager.STREAM_ALARM
         Work.install(this)
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                withContext(Dispatchers.IO) {
+                    val engine = SyncEngine(repo)
+                    while (true) {
+                        runCatching { engine.relayOnly() }
+                        delay(10_000)
+                    }
+                }
+            }
+        }
         setContent {
             EverywhereTheme {
                 val scope = rememberCoroutineScope()

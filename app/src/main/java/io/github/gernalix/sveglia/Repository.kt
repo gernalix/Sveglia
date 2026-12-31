@@ -202,6 +202,14 @@ class Repository private constructor(val context: Context) {
         }
         cleanup.forEach(journal::remove)
     }
+    fun stopDesktop(run: String) = change(send = true) {
+        require(relayEnabled() && traces(run).lastOrNull { it.device == DESKTOP }?.state == "fired")
+        val at = now()
+        queue("stop", run, JSONObject().put("at", at), at)
+        past(run)?.let { save(it.copy(requestedBy = PHONE, requested = at)) }
+        Unit
+    }
+
     fun stop(run: String, by: String = PHONE, requested: Long = now()) {
         change(send = true) { halt(run, by, requested, now()) }
         journal.remove(run)

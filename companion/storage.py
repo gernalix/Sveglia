@@ -237,7 +237,7 @@ def apply_batch(db, info, batch, at):
             db.execute("DELETE FROM events WHERE key=? OR key IN (SELECT key FROM occurrences WHERE master=?)",
                        (row[0], row[0]))
     db.execute("UPDATE calendars SET cursor=?,last_full=CASE WHEN ? THEN ? ELSE last_full END WHERE id=?",
-               (batch.cursor, batch.complete, at, info.id))
+               (stable_id("cursor", batch.cursor), batch.complete, at, info.id))
     set_option(db, "invalid:" + info.id, invalid)
 
 

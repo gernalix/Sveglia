@@ -54,7 +54,7 @@ class DirectJournal(context: Context) {
             started = j.number("start"), stopped = j.number("end"), error = j.optString("error").ifBlank { null })
     }
     fun all() = prefs.all.keys.mapNotNull(::get)
-    fun remove(run: String) { prefs.edit().remove(run).commit() }
+    fun remove(run: String) { check(prefs.edit().remove(run).commit()) }
 }
 
 class AndroidClock(private val context: Context) : ClockDriver {
@@ -161,6 +161,8 @@ fun reliability(context: Context): List<String> = buildList {
         add("Canale Sveglie silenziato o a bassa priorità")
     if (!context.fullScreen()) add("Apertura a schermo intero non autorizzata")
     when (notifications.currentInterruptionFilter) {
+        NotificationManager.INTERRUPTION_FILTER_UNKNOWN -> add("Stato di Non disturbare non disponibile")
+        NotificationManager.INTERRUPTION_FILTER_ALL, NotificationManager.INTERRUPTION_FILTER_ALARMS -> Unit
         NotificationManager.INTERRUPTION_FILTER_NONE -> add("Non disturbare blocca tutti i suoni")
         NotificationManager.INTERRUPTION_FILTER_PRIORITY -> add("Controlla le eccezioni per le sveglie in Non disturbare")
     }

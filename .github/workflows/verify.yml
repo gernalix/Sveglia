@@ -45,7 +45,7 @@ jobs:
       - name: Analisi statica Python
         run: |
           python3 -m pip install --only-binary=:all: --no-deps --require-hashes -r ci/lint.txt
-          python3 -m ruff check ci companion tests
+          python3 -m ruff check ci companion tests tools
       - name: Test deterministici
         run: python3 -m unittest discover -s tests -v
       - name: Verifica unità systemd
@@ -82,6 +82,9 @@ jobs:
         run: |
           sha256sum --check ci/wrapper.sha256
           ./gradlew --no-daemon --continue --console=plain :core:test :app:testDebugUnitTest :app:assembleDebugAndroidTest :app:lintDebug :app:assembleDebug :app:assembleRelease :sample:assembleDebug :sample:lintDebug
+      - name: Compila variante isolata per dispositivi fisici
+        if: github.event_name != 'pull_request'
+        run: ./gradlew --no-daemon --console=plain -PisolatedDeviceChecks=true :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Controlla APK e firma di prova
         run: |
           git diff --exit-code -- app/schemas
@@ -120,6 +123,15 @@ jobs:
             dist/Client-demo.apk
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
+        with:
+          name: Physical-QA-${{ github.sha }}
+          path: |
+            app/build/isolated/outputs/apk/debug/app-debug.apk
+            app/build/isolated/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && github.event_name != 'pull_request'
         with:

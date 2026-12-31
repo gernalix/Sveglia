@@ -54,6 +54,8 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
         }
     }
     val hasExact = clock.available()
+    val seen = devices().firstOrNull { it.id == DESKTOP }?.seen
+    val isLinked = relayEnabled()
     for (plan in desired.values) {
         if (plan.alarmId in fired || plan.at < at - GRACE || (plan.spec.syncStop && stop(plan.runId) != null)) continue
         val row = Scheduled.from(plan)
@@ -86,10 +88,12 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
         if (DESKTOP in plan.spec.devices) {
             val last = traces(row.run).lastOrNull { it.device == DESKTOP }
             when {
-                last?.state == "scheduled" -> deviceStatus(row.run, DESKTOP, "scheduled", null, at)
                 last?.state == "failed" -> deviceStatus(row.run, DESKTOP, "failed", last.error, at)
-                !relayEnabled() && row.occurrence == null -> deviceStatus(row.run, DESKTOP, "offline", "Configura il relay", at)
-                !relayEnabled() -> deviceStatus(row.run, DESKTOP, "unverified", "Calendar senza telemetria", at)
+                !isLinked && row.occurrence == null -> deviceStatus(row.run, DESKTOP, "offline", "Configura il relay", at)
+                !isLinked -> deviceStatus(row.run, DESKTOP, "unverified", "Calendar senza telemetria", at)
+                last?.state == "scheduled" -> deviceStatus(row.run, DESKTOP, "scheduled",
+                    if (seen != null && at - seen > 120_000L) "Ultima conferma ricevuta, dispositivo ora offline" else null, at)
+                seen == null || at - seen > 120_000L -> deviceStatus(row.run, DESKTOP, "offline", "Nessun contatto recente con Fedora", at)
                 else -> deviceStatus(row.run, DESKTOP, "pending", "In attesa di Fedora", at)
             }
         }
@@ -113,6 +117,8 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
     val desired = decisions.filter { it.time != null }.mapTo(mutableSetOf()) { it.run }
     val keep = mutableSetOf<String>()
     for (row in existing.values) {
+        // Non disattivare un allarme nativo mentre la Band potrebbe ancora vibrare.
+        if (at >= row.due && at - row.due < 60 * 60_000L) continue
         val same = row.zone == zone.id && row.address == address && row.app == app
         val close = row.due > at && row.due - at < 75_000 && planned.any { it.run == row.run }
         if (configured && same && (close || row.run in desired && (!reconnect || at - row.sent < 60_000))) {
@@ -138,6 +144,7 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
             run in keep -> status("unverified", "Inviato a Gadgetbridge, senza riscontro")
             decision.time == null -> status(if (decision.issue?.startsWith("In attesa") == true) "pending" else "failed",
                 decision.issue ?: "Ora non disponibile")
+            !reconnect && (incident(id)?.nextTry ?: 0) > at -> status("failed", "Nuovo tentativo in attesa")
             !available -> {
                 status("failed", "Gadgetbridge non disponibile")
                 if ((incident(id)?.nextTry ?: 0) <= at) fail(id, "Allarme " + run.take(12), "Band", "programmazione", "GADGETBRIDGE", at)

@@ -28,3 +28,7 @@ Nome pubblico aggiornato. Identificativo Android, remote e comando del companion
 ## Verifiche dell'interfaccia
 
 Il primo tentativo completo [b99bfbc](https://github.com/gernalix/Sveglia/actions/runs/52922129579) ha individuato l'inizializzazione mancante di WorkManager nel test JVM. Il client ora evita di richiedere un lavoro di rete quando la coda è vuota. Aggiunti test HTTPS isolati, client di esempio, archivio Fedora e rendering JVM sintetico. Prossimo passo · ispezionare risultati e pacchetti generati.
+
+## Primo APK completo
+
+La [build f65c3d4](https://github.com/gernalix/Sveglia/actions/runs/52922769629) ha completato i tre job, 17 test JVM e 18 Python. Verificati i digest degli artifact, la firma dei tre APK di prova e i rendering delle sei sezioni. La prima esecuzione fisica ha evidenziato la necessità di Espresso 3.7 su Android 17 e un caso senza suggerimenti Autofill. Prossimo passo · convalidare gli aggiornamenti su un pacchetto QA isolato e verificare la propagazione degli arresti con dati effimeri.

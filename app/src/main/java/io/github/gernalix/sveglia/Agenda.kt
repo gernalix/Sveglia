@@ -65,7 +65,7 @@ private fun eta(at: Long, tick: Long): String {
         minutes == 0L -> "Ora"
         minutes < 60 -> "Tra $minutes min"
         minutes < 1440 -> "Tra " + minutes / 60 + " h " + minutes % 60 + " min"
-        else -> dayText(dateTime(at).toLocalDate())
+        else -> "Tra " + minutes / 1440 + " g " + minutes % 1440 / 60 + " h"
     }
 }
 
@@ -143,7 +143,8 @@ fun LazyListScope.agenda(ui: Ui, data: Snapshot, issues: List<String>, tick: Lon
     item { NextPanel(ui, data, planned.firstOrNull(), tick) }
     if (planned.isEmpty()) item {
         Panel(onClick = { ui.go(Page.EVENTS) }) {
-            TitleLine("Collega Google Calendar", "Scegli un evento o crea una regola per gli appuntamenti futuri.")
+            TitleLine(if (data.settings["google"] == "1") "Scegli un evento" else "Collega Google Calendar",
+                "Associa sveglie agli appuntamenti futuri.")
         }
     }
     planned.drop(1).groupBy { dateTime(it.due).toLocalDate() }.forEach { (day, rows) ->
@@ -264,6 +265,11 @@ fun TraceDialog(ui: Ui, data: Snapshot, run: String) {
         if (first != null && r.requested != null && r.requested >= first) Text("Reazione · " + (r.requested - first) / 1000 + " s")
         if (first != null && last != null && last >= first) Text("Durata osservata · " + (last - first) / 1000 + " s")
         if (r.error != null) Text(r.error, color = scheme.error)
+        if (traces.lastOrNull { it.device == DESKTOP }?.state == "fired") {
+            Button(onClick = {
+                ui.save("Richiesta di arresto in coda") { stopDesktop(run) }
+            }) { Text("Arresta su Fedora") }
+        }
         for (device in r.targets.split(",")) {
             Panel {
                 TitleLine(data.name(device))

@@ -39,7 +39,7 @@ class VisualTest {
         val data = Snapshot(agenda = alarms, devices = devices, states = alarms.flatMap { alarm ->
             alarm.spec().devices.map { d -> Programming(alarm.run, d, if (d == BAND) "unverified" else "scheduled", null, 1) }
         })
-        activity.setContent { EverywhereTheme { Home(ui, data, emptyList(), {}, {}) } }
+        activity.setContent { EverywhereTheme { Home(ui, data, reliability(activity), {}, {}) } }
         for (page in Page.entries) {
             ui.go(page)
             val root = activity.window.decorView

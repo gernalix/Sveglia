@@ -17,7 +17,7 @@
         <package android:name="com.google.android.gms"/>
     </queries>
     <application android:allowBackup="false" android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name" android:theme="@style/Theme.AlarmsEverywhere"
+        android:label="${appLabel}" android:theme="@style/Theme.AlarmsEverywhere"
         android:usesCleartextTraffic="false" android:supportsRtl="true"
         android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction">
         <activity android:name=".MainActivity" android:exported="true">
@@ -50,7 +50,7 @@
         </receiver>
         <activity android:name=".GrantActivity" android:exported="true" android:excludeFromRecents="true"
             android:theme="@style/Theme.AlarmsEverywhere"/>
-        <provider android:name=".AlarmProvider" android:authorities="io.github.gernalix.sveglia.api"
+        <provider android:name=".AlarmProvider" android:authorities="${applicationId}.api"
             android:exported="true" android:grantUriPermissions="false"/>
     </application>
 </manifest>

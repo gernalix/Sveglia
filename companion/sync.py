@@ -6,7 +6,7 @@ from contextlib import closing
 
 from . import oauth, vault
 from .google import Calendar, Feed
-from .identity import retry_delay
+from .identity import retry_delay, stable_id
 from .model import DAY, require
 from .net import RemoteError, endpoint, request
 from .protocol import check_op
@@ -84,8 +84,18 @@ def pull_calendar(db, info, feed, at):
     row = db.execute("SELECT cursor,last_full FROM calendars WHERE id=?", (info.id,)).fetchone()
     if not row:
         return
-    token = row["cursor"] if at - row["last_full"] < DAY else None
+    cursor_name = "cursor-" + stable_id("calendar", info.id)
+    token = None
+    if row["cursor"] and at - row["last_full"] < DAY:
+        try:
+            candidate = vault.get(cursor_name)
+            if stable_id("cursor", candidate) == row["cursor"]:
+                token = candidate
+        except RuntimeError:
+            pass
     batch = feed.download(info, token, at)
+    # Se si interrompe la transazione, un digest diverso forza una lettura completa.
+    vault.put(cursor_name, batch.cursor)
     with db:
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM calendars WHERE id=?", (info.id,)).fetchone():

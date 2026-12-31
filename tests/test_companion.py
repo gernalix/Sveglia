@@ -20,7 +20,7 @@ from companion.storage import (
     set_option,
     stop,
 )
-from companion.sync import exchange, failed, recovered, send_alert
+from companion.sync import exchange, failed, pull_calendar, recovered, send_alert
 
 
 class Driver:
@@ -63,6 +63,24 @@ class CompanionTests(unittest.TestCase):
         self.info = Calendar("example", "Prova", "Europe/Rome", False)
         self.event = json.loads(Path("fixtures/event.json").read_text())
         self.rule = json.loads(Path("fixtures/rule.json").read_text())
+
+    def test_opaque_cursor_only_in_keyring(self):
+        db = self.db
+        with db:
+            db.execute("INSERT INTO calendars(id,name,zone,writable) VALUES('example','test','Europe/Rome',0)")
+        feed = Mock()
+        marker = "synthetic-google-cursor"
+        feed.download.return_value = Batch(True, marker, [], {})
+        with patch("companion.sync.vault.put") as save, patch("companion.sync.vault.get", return_value=marker):
+            pull_calendar(db, self.info, feed, 1000000000)
+            save.assert_called_once()
+            self.assertEqual(stable_id("cursor", marker), db.execute("SELECT cursor FROM calendars").fetchone()[0])
+            self.assertNotIn(marker, "\n".join(db.iterdump()))
+            pull_calendar(db, self.info, feed, 1000030000)
+            self.assertEqual(marker, feed.download.call_args.args[1])
+        with patch("companion.sync.vault.put"), patch("companion.sync.vault.get", return_value="other"):
+            pull_calendar(db, self.info, feed, 1000050000)
+            self.assertIsNone(feed.download.call_args.args[1])
 
     def test_calendar_reconcile_and_past(self):
         db = self.db

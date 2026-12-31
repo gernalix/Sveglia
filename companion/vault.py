@@ -1,11 +1,12 @@
 """Un solo percorso per i segreti del companion. Mai argomenti o file in chiaro."""
+import re
 import subprocess
 
 FIELDS = {"client_id", "client_secret", "refresh_token", "device_token", "bot_token", "chat_id"}
 
 
 def _attr(name):
-    if name not in FIELDS:
+    if name not in FIELDS and not re.fullmatch(r"cursor-[a-f0-9]{64}", name):
         raise ValueError("Credenziale sconosciuta")
     return ["application", "io.github.gernalix.sveglia", "field", name]
 
