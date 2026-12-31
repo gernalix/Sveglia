@@ -99,6 +99,28 @@ class PlannerTest {
         assertEquals(1L, changes.last().base)
     }
 
+    @Test fun missingPermissionHasOneBackoffAndAnActionableAlert() {
+        val noExact = object : ClockDriver by clock { override fun available() = false }
+        dao.save(Setting("threshold", "2"))
+        dao.save(Setting("telegram", "1"))
+        repeat(5) { number ->
+            val id = "u$number"
+            dao.save(ManualRow(id, "Titolo privato", 1200000, "manual"))
+            dao.replaceSpecs("manual:$id", listOf(Spec(id)))
+        }
+        repeat(2) { dao.reconcile(noExact, band, 120000) }
+        assertEquals(1, dao.incidents().single().attempts)
+        assertEquals(125000L, dao.nextRetry(120000))
+        assertTrue(dao.alerts().isEmpty())
+        dao.reconcile(noExact, band, 125000)
+        val message = dao.alerts().single().message
+        assertTrue("PERMESSO" in message && "Titolo privato" !in message && "(+4)" in message)
+        assertEquals(135000L, dao.nextRetry(125000))
+        dao.reconcile(clock, band, 125001, force = true)
+        assertTrue(dao.alerts().isEmpty() && dao.incidents().isEmpty())
+        assertEquals(5, scheduled.size)
+    }
+
     @Test fun noSilentConfirmationWithoutRelayAndNoRewriteOfPast() {
         val row = ManualRow("id", "Prova", 1200000, "manual")
         dao.save(row)

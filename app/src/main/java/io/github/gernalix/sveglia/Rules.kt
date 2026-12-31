@@ -35,7 +35,7 @@ fun LazyListScope.rules(ui: Ui, data: Snapshot) {
     items(data.catalog.rules, key = { it.id }) { rule ->
         Panel(onClick = { ui.editor = Editor.RuleForm(rule.id) }) {
             Toggle(rule.name, rule.enabled, "Priorità ${rule.priority} · " +
-                if (rule.exclude) "Esclusione" else "${rule.alarms.size} sveglie") {
+                when { rule.exclude -> "Esclusione"; rule.alarms.size == 1 -> "1 sveglia"; else -> "${rule.alarms.size} sveglie" }) {
                 ui.save(dismiss = false) { saveRule(rule.copy(enabled = it)) }
             }
             Text(rule.conditions.joinToString(if (rule.any) " oppure " else " e ") {

@@ -114,7 +114,9 @@ fun ManualEditor(ui: Ui, data: Snapshot, id: String?) {
     var spec by remember { mutableStateOf(current?.second ?: Spec()) }
     val local = day.atTime(time)
     val offsets = uiZone.rules.getValidOffsets(local)
-    var later by remember(day, time) { mutableStateOf(false) }
+    var later by remember(day, time) {
+        mutableStateOf(offsets.size == 2 && current?.first?.due == local.toInstant(offsets.last()).toEpochMilli())
+    }
     val due = offsets.getOrNull(if (later) 1 else 0)?.let { local.toInstant(it).toEpochMilli() } ?: 0L
     val disabled = current?.first?.enabled == false
     var deleting by remember { mutableStateOf(false) }
@@ -212,12 +214,12 @@ fun LazyListScope.events(ui: Ui, data: Snapshot, authorize: () -> Unit) {
     }
     val future = data.catalog.items.filter { it.end >= now() || data.catalog.plans(it).any { p -> p.at >= now() } }
     if (future.isEmpty() && data.calendars.any { it.selected }) item { Text("Nessun evento futuro sincronizzato.") }
-    future.groupBy { dateTime(it.start).toLocalDate() }.forEach { (day, rows) ->
+    future.groupBy { it.displayDay() }.toSortedMap().forEach { (day, rows) ->
         item { Text(dayText(day), Modifier.padding(top = 8.dp), style = type.titleMedium) }
         items(rows, key = { it.key }) { event ->
             val plans = data.catalog.plans(event)
             Panel(onClick = { ui.editor = Editor.Event(event.key) }) {
-                TitleLine(event.title, (if (event.allDay) "Giornata intera" else format(event.start) + " – " + format(event.end)) +
+                TitleLine(event.title, event.displayTime() +
                     if (event.series != null) " · Serie" else "")
                 Text(if (plans.isEmpty()) "Aggiungi sveglia" else plans.joinToString(" · ") { format(it.at, "dd/MM HH:mm") },
                     color = scheme.primary)
@@ -242,7 +244,13 @@ fun EventEditor(ui: Ui, data: Snapshot, editor: Editor.Event) {
     SimpleDialog(event.title, ui::close, "Salva", !ui.busy && fits, onConfirm = {
         ui.save("Impostazioni dell’evento salvate") { customize(key, list) }
     }) {
-        Text(format(event.start, "d MMM · HH:mm") + " · " + event.zone)
+        Text(dayText(event.displayDay()) + " · " + event.displayTime())
+        if (!event.allDay && event.zone != uiZone.id) {
+            val source = localTime(event.start, java.time.ZoneId.of(event.zone))
+            Text("Ora dell’evento · " + source.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm VV")),
+                style = type.bodySmall)
+            Text("Ora visualizzata · " + uiZone.id, style = type.bodySmall)
+        }
         if (event.series != null) {
             Column {
                 Choice("Solo questa occorrenza", !editor.series) { ui.editor = editor.copy(series = false) }

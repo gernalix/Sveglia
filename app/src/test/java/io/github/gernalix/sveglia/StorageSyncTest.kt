@@ -104,6 +104,23 @@ class StorageSyncTest {
         assertEquals("active", dao.schedule().single().state)
     }
 
+    @Test fun retryIgnoresSuspendedChannelsAndConflictedHeads() {
+        dao.save(Receipt("first", "manual:t", "sent", 200, 200))
+        assertEquals(60201L, dao.nextRetry(300))
+        dao.save(Setting("endpoint", ""))
+        assertNull(dao.nextRetry(300))
+        dao.save(Alert("a", "Prova", 1000, 0))
+        assertNull(dao.nextRetry(300))
+        dao.save(Setting("telegram", "1"))
+        dao.save(Setting("alertAfter", "7300"))
+        assertEquals(7300L, dao.nextRetry(300))
+        dao.save(Setting("endpoint", "https://example.invalid"))
+        dao.save(Pending("request", "config", "manual:t", "null", 0, 100, nextTry = 600L))
+        assertEquals(600L, dao.nextRetry(300))
+        dao.save(Head("manual:t", 3, "{}"))
+        assertEquals(7300L, dao.nextRetry(300))
+    }
+
     @Test fun configurationRevisionsAndOfflineQueue() {
         val key = "manual:demo"
         val data = ManualRow("demo", "Prova", 10000, "manual").json(Spec("demo"))

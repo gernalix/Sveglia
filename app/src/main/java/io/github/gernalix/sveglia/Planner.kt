@@ -47,6 +47,9 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
                 }
                 if (past(row.run) == null) save(snapshotHistory(row, state))
                 fired.add(row.alarm)
+                listOf("phone:", "band-set:").forEach { prefix ->
+                    dropAlert(prefix + row.run); resolve(prefix + row.run)
+                }
                 if (missed) {
                     clock.cancel(row.run)
                     observe(row.run, "missed", at)
@@ -58,7 +61,8 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
     val hasExact = clock.available()
     val seen = devices().firstOrNull { it.id == DESKTOP }?.seen
     val isLinked = relayEnabled()
-    for (plan in desired.values) {
+    val denied = mutableListOf<Scheduled>()
+    for (plan in desired.values.sortedBy { it.at }) {
         if (plan.alarmId in fired || plan.at < at - GRACE || (plan.spec.syncStop && stop(plan.runId) != null)) continue
         val row = Scheduled.from(plan)
         val old = existing[row.run]
@@ -67,6 +71,8 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
             save(row)
             targets.filter { it !in plan.spec.devices }.forEach { target ->
                 if (target == PHONE && old != null && PHONE in old.spec().devices) clock.cancel(row.run)
+                if (target == PHONE) recover("phone:" + row.run, at)
+                if (target == BAND) recover("band-set:" + row.run, at)
                 removeProgramming(row.run, target)
             }
         }
@@ -74,8 +80,7 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
             val scheduled = programming(row.run, PHONE)?.state == "scheduled"
             if (!hasExact) {
                 deviceStatus(row.run, PHONE, "failed", "Autorizza sveglie e promemoria", at)
-                if ((incident("phone:" + row.run)?.nextTry ?: 0) <= at)
-                    fail("phone:" + row.run, "Allarme " + row.run.take(12), "Android", "programmazione", "PERMESSO", at)
+                denied += row
             } else if (force || old != row || !scheduled) {
                 val result = runCatching { clock.schedule(row) }
                 if (result.isSuccess) {
@@ -101,6 +106,14 @@ fun Store.reconcile(clock: ClockDriver, band: BandDriver, at: Long, force: Boole
                 else -> deviceStatus(row.run, DESKTOP, "pending", "In attesa di Fedora", at)
             }
         }
+    }
+    val permission = "phone:permission"
+    if (denied.isEmpty()) recover(permission, at)
+    else if ((incident(permission)?.nextTry ?: 0) <= at) {
+        val first = denied.first()
+        val subject = "Allarme " + first.run.take(12) + " · " + format(first.due, "dd/MM HH:mm") +
+            if (denied.size > 1) " (+${denied.size - 1})" else ""
+        fail(permission, subject, "Android", "programmazione", "PERMESSO", at)
     }
     reconcileBand(band, at, reconnect)
 }
@@ -132,6 +145,7 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
         }
     }
     for (row in existing.values) {
+        if (row.tag != bandTag(install, row.run)) continue
         // Non disattivare un allarme nativo mentre la Band potrebbe ancora vibrare.
         if (at >= row.due && at - row.due < 60 * 60_000L) continue
         val same = row.zone == zone.id && row.address == address && row.app == app

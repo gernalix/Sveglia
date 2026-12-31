@@ -118,8 +118,14 @@ fun Store.fail(id: String, subject: String, target: String, action: String, code
     val retry = at + retryDelay(count, option("retry")?.toIntOrNull() ?: 5)
     val alert = count >= (option("threshold")?.toIntOrNull() ?: 3) && option("telegram") == "1"
     if (alert && old?.alerted != true) {
-        val message = "Alarms Everywhere · $subject\nDispositivo: $target\nOperazione: $action\nTentativi: $count · $code\n" +
-            "Modifica non confermata. Controlla il dispositivo e la connessione."
+        val impact = when {
+            action == "arresto" -> "La sveglia potrebbe suonare ancora. Arrestala sul dispositivo."
+            action == "cancellazione" -> "La sveglia precedente potrebbe suonare. Controllala sul dispositivo."
+            code == "PERMESSO" -> "Le sveglie esatte sono bloccate. Verifica le autorizzazioni Android."
+            target == "Calendar" -> "Gli orari locali potrebbero essere obsoleti. Controlla l’accesso a Calendar."
+            else -> "La modifica non è confermata. Verifica il dispositivo e la connessione."
+        }
+        val message = "Alarms Everywhere · $subject\n$target · $action\nTentativi $count · $code\n$impact"
         save(Alert(id, message, at, 0))
     }
     save(Incident(id, subject, target, action, count, code, retry, alert || old?.alerted == true))

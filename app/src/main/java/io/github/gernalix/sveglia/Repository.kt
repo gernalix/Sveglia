@@ -27,6 +27,7 @@ class Repository private constructor(val context: Context) {
     val credentials = Credentials(context)
     val changes = MutableStateFlow(0L)
     val networkLock = Any()
+    val telegramLock = Any()
     val calendarLock = Any()
     private var ready = false
 
@@ -62,7 +63,7 @@ class Repository private constructor(val context: Context) {
             value
         })
         changes.value++
-        if (send && (pending().isNotEmpty() || alerts().isNotEmpty())) Work.send(context)
+        if (send && (pending().isNotEmpty() || alerts().isNotEmpty() || incidents().isNotEmpty())) Work.send(context)
         result
     }
 

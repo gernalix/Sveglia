@@ -14,7 +14,7 @@ systemctl --user status sveglia.service
 "$HOME/.local/bin/sveglia" doctor
 ```
 
-Dal checkout basta `./packaging/install.sh`. L'installer prepara una versione in `~/.local/lib/sveglia`, registra il comando `~/.local/bin/sveglia` e abilita l'unità utente. Per aggiornare, esegui lo script della nuova versione. Le versioni precedenti del codice rimangono separate dai dati. Se la directory dei programmi utente non è nel PATH, usa il percorso completo del comando.
+Dal checkout basta `./packaging/install.sh`. L'installer prepara una versione in `~/.local/lib/sveglia`, registra il comando `~/.local/bin/sveglia` e abilita l'unità utente. Per aggiornare, esegui lo script della nuova versione. Le versioni precedenti del codice rimangono separate dai dati. Se un aggiornamento fallisce durante l'avvio, lo script ripristina collegamento, comando e unità precedenti e riavvia il servizio se era attivo. Questo ripristino riguarda il programma. Prima di una migrazione di versione proteggi anche l'archivio privato e il portachiavi. Se la directory dei programmi utente non è nel PATH, usa il percorso completo del comando.
 
 ## Impostazioni
 

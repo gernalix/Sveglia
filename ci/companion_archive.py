@@ -6,7 +6,8 @@ import tarfile
 from pathlib import Path
 
 files = sorted([*Path("companion").glob("*.py"), *Path("packaging").glob("*"),
-                Path("LICENSE"), Path("NOTICE"), Path("docs/FEDORA.md")])
+                Path("LICENSE"), Path("NOTICE"), Path("docs/FEDORA.md"), Path("docs/CREDENZIALI.md"),
+                Path("docs/RELAY.md"), Path("docs/ARCHITETTURA.md")])
 target = Path("dist/AlarmsEverywhere-Fedora.tar.gz")
 target.parent.mkdir(exist_ok=True)
 with target.open("wb") as stream, gzip.GzipFile(filename="", mode="wb", fileobj=stream, mtime=0) as zipped:

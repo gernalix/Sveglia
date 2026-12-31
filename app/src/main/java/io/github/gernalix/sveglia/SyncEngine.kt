@@ -24,6 +24,7 @@ class SyncEngine(private val repo: Repository) {
     fun calendars(token: String? = null, force: Boolean = false) = synchronized(repo.calendarLock) {
         if (repo.read { option("google") != "1" }) return@synchronized
         val at = now()
+        if (!force && token == null && repo.read { (incident("oauth")?.nextTry ?: 0) > at }) return@synchronized
         val feed = try {
             CalendarAuth.feed(token ?: CalendarAuth.background(repo.context))
         } catch (e: Exception) {
@@ -195,7 +196,10 @@ class SyncEngine(private val repo: Repository) {
             val entries = result.getJSONArray("entries").objects()
             require(receipts.size == ops.size)
             val changes = entries.any { it.str("by") != local }
-            if (changes || ops.isNotEmpty() || repo.read { incident("relay") != null || (option("lastRelay")?.toLongOrNull() ?: 0) + 60_000 < at }) {
+            if (changes || ops.isNotEmpty() || repo.read {
+                    incident("relay") != null || (option("lastRelay")?.toLongOrNull() ?: 0) + 60_000 < at ||
+                        awaiting().any { it.sent + 60_000 < at && (incident("receipt:" + it.id)?.nextTry ?: 0) <= at }
+                }) {
                 repo.change(plan = changes) {
                     require(address == option("endpoint") && local == option("device"))
                     ops.zip(receipts).forEach { (op, r) -> processReceipt(op, r, at) }
@@ -246,12 +250,12 @@ class SyncEngine(private val repo: Repository) {
         }
     }
 
-    fun telegram() {
+    fun telegram() = synchronized(repo.telegramLock) {
         val at = now()
         val alert = repo.read {
             if (option("telegram") != "1" || (option("alertAfter")?.toLongOrNull() ?: 0L) > at) null
             else alerts().firstOrNull { it.nextTry <= at }
-        } ?: return
+        } ?: return@synchronized
         try {
             val token = repo.credentials.read(Secret.BOT)
             val chat = repo.credentials.read(Secret.CHAT)
@@ -260,7 +264,7 @@ class SyncEngine(private val repo: Repository) {
             require(response.flag("ok"))
             repo.change {
                 dropAlert(alert.id)
-                save(Setting("alertAfter", (at + 60000).toString()))
+                save(Setting("alertAfter", (now() + 60000).toString()))
             }
         } catch (_: Exception) {
             repo.change {
@@ -268,6 +272,7 @@ class SyncEngine(private val repo: Repository) {
                     attempts = alert.attempts + 1))
             }
         }
+        Unit
     }
 }
 

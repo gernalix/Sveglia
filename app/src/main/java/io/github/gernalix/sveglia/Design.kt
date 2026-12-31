@@ -94,6 +94,17 @@ val type @Composable get() = MaterialTheme.typography
 val uiZone: ZoneId get() = ZoneId.systemDefault()
 fun dateTime(ms: Long): LocalDateTime = Instant.ofEpochMilli(ms).atZone(uiZone).toLocalDateTime()
 fun format(ms: Long, pattern: String = "HH:mm"): String = dateTime(ms).format(DateTimeFormatter.ofPattern(pattern, Locale.ITALY))
+fun Occurrence.displayDay(): LocalDate = if (allDay) localTime(start, ZoneId.of(zone)).toLocalDate()
+    else dateTime(start).toLocalDate()
+fun Occurrence.displayTime(): String {
+    if (allDay) {
+        val last = localTime(end, ZoneId.of(zone)).toLocalDate().minusDays(1)
+        return if (last > displayDay()) "Giornata intera · fino al " + last.format(DateTimeFormatter.ofPattern("d MMM", Locale.ITALY))
+        else "Giornata intera"
+    }
+    val finish = if (dateTime(end).toLocalDate() != displayDay()) format(end, "dd/MM HH:mm") else format(end)
+    return format(start) + " – " + finish
+}
 fun dayText(day: LocalDate): String {
     val prefix = when (day) {
         LocalDate.now() -> "Oggi"
@@ -160,7 +171,7 @@ fun Panel(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content:
 }
 
 @Composable
-fun TitleLine(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+fun TitleLine(title: String, subtitle: String?, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(title, style = type.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
         if (!subtitle.isNullOrBlank()) Text(subtitle, style = type.bodyMedium, color = scheme.onSurfaceVariant)

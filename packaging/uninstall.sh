@@ -12,7 +12,8 @@ unlink "$unit"
 unlink "$root/current"
 for release in "$root"/release-????????; do
     test -d "$release" && test ! -L "$release" && test -f "$release/uninstall.sh" || continue
-    for installed in "$release"/companion/*.py "$release"/LICENSE "$release"/uninstall.sh; do
+    for installed in "$release"/companion/*.py "$release"/LICENSE "$release"/NOTICE "$release"/uninstall.sh \
+        "$release"/previous-cli "$release"/previous-unit; do
         if test -f "$installed"; then unlink "$installed"; fi
     done
     rmdir "$release/companion" "$release" 2>/dev/null || true

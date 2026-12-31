@@ -39,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -76,7 +77,9 @@ fun NextPanel(ui: Ui, data: Snapshot, row: Scheduled?, tick: Long) {
         shape = RoundedCornerShape(28.dp), color = Pine, contentColor = Color.White) {
         Column(Modifier.fillMaxWidth().padding(21.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val wide = maxWidth >= 285.dp
+                val fontScale = LocalDensity.current.fontScale
+                val wide = maxWidth >= 108.dp + (175 * fontScale).dp
+                val digits = if (wide) 54.sp else minOf(46f, maxWidth.value / (2.65f * fontScale)).sp
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -85,7 +88,8 @@ fun NextPanel(ui: Ui, data: Snapshot, row: Scheduled?, tick: Long) {
                         if (row == null) {
                             Text("Nessuna sveglia in programma", style = type.headlineSmall, fontWeight = FontWeight.Medium)
                         } else {
-                            Text(format(row.due), fontSize = if (wide) 54.sp else 44.sp, lineHeight = 62.sp,
+                            Text(format(row.due), fontSize = digits,
+                                lineHeight = 62.sp, maxLines = 1,
                                 letterSpacing = (-2).sp, fontWeight = FontWeight.Medium)
                             Text(eta(row.due, tick), style = type.bodyMedium, color = Lime)
                         }
@@ -132,7 +136,7 @@ fun LazyListScope.agenda(ui: Ui, data: Snapshot, issues: List<String>, tick: Lon
     val planned = data.agenda.filter { it.state == "planned" }
     val active = data.agenda.filter { it.state == "active" }
     if (issues.isNotEmpty()) item {
-        Warning(issues.first() + if (issues.size > 1) " · Altri avvisi " + (issues.size - 1) else "") { ui.go(Page.SETTINGS) }
+        Warning(issues.first() + if (issues.size > 1) "  (+" + (issues.size - 1) + ")" else "") { ui.go(Page.SETTINGS) }
     }
     if (data.problems.isNotEmpty() || data.conflicts.isNotEmpty() || data.policies.any { it.state == "conflict" }) item {
         Warning("Sincronizzazione da verificare") { ui.go(Page.DEVICES) }
@@ -188,7 +192,10 @@ fun DetailDialog(ui: Ui, data: Snapshot, run: String) {
     }) {
         Text(format(row.due, "EEE d MMM yyyy · HH:mm"), style = type.headlineSmall)
         Text(originText(row.origin, data.catalog, row.rule), color = scheme.onSurfaceVariant)
-        if (item != null) Text(offsetText(spec))
+        if (item != null) {
+            Text(dayText(item.displayDay()) + " · " + item.displayTime())
+            Text(offsetText(spec))
+        }
         spec.devices.forEach { device ->
             val state = data.state(run, device)
             Panel { TitleLine(data.name(device) + " · " + stateText(state?.state), state?.detail) }
@@ -301,7 +308,7 @@ fun TraceDialog(ui: Ui, data: Snapshot, run: String) {
         }
         for (device in r.targets.split(",")) {
             Panel {
-                TitleLine(data.name(device))
+                TitleLine(data.name(device), null)
                 val events = traces.filter { it.device == device }
                 events.forEach { e -> Text(format(e.at, "dd/MM HH:mm:ss") + " · " + stateText(e.state) +
                     (e.error?.let { " · $it" } ?: ""), style = type.bodyMedium) }

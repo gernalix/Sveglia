@@ -42,6 +42,43 @@ object Work {
     }
 }
 
+/** Scadenze dei soli canali operativi. I conflitti attendono una scelta esplicita. */
+internal fun Store.nextRetry(at: Long): Long? {
+    val google = option("google") == "1"
+    val relay = relayEnabled()
+    val due = mutableListOf<Long>()
+    val conflicts = conflicts().map { it.key }.toSet()
+    val firstConfig = mutableSetOf<String>()
+    for (op in pending()) {
+        val enabled = when (op.kind) {
+            "calendar" -> google && calendar(org.json.JSONObject(op.data).str("calendar"))?.selected == true
+            "config" -> relay && op.key !in conflicts && firstConfig.add(op.key)
+            else -> relay
+        }
+        if (enabled && op.nextTry > 0) due.add(op.nextTry)
+    }
+    val incidents = incidents()
+    for (item in incidents) {
+        val retry = when {
+            item.id.startsWith("phone:") || item.id.startsWith("band-remove:") -> true
+            item.id.startsWith("band-set:") -> option("bandEnabled") == "1"
+            item.id == "oauth" || item.id.startsWith("calendar:") -> google
+            item.id == "relay" -> relay
+            else -> false
+        }
+        if (retry && item.nextTry > at) due.add(item.nextTry)
+    }
+    if (relay) for (r in awaiting()) {
+        val retry = incidents.find { it.id == "receipt:" + r.id }?.nextTry ?: r.sent + 60_001
+        if (retry > at) due.add(retry)
+    }
+    if (option("telegram") == "1") {
+        val limit = option("alertAfter")?.toLongOrNull() ?: 0
+        alerts().forEach { due.add(maxOf(it.nextTry, limit)) }
+    }
+    return due.filter { it > at && it < Long.MAX_VALUE }.minOrNull()
+}
+
 class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWorker(context, parameters) {
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         if (!applicationContext.unlocked()) return@withContext Result.retry()
@@ -58,15 +95,13 @@ class SyncWorker(context: Context, parameters: WorkerParameters) : CoroutineWork
             repo.syncJournal(force, address != null)
             sync.relayOnly()
             if (!inputData.getBoolean("send", false) || repo.read {
-                    pending().any { it.kind == "calendar" && it.nextTry <= now() }
+                    pending().any { it.kind == "calendar" && it.nextTry <= now() } || incidents().any {
+                        (it.id == "oauth" || it.id.startsWith("calendar:")) && it.nextTry <= now()
+                    }
                 }) sync.calendars(force = force)
             sync.relayOnly()
             sync.telegram()
-            val next = repo.read {
-                val deadlines = pending().map { it.nextTry } + alerts().map { maxOf(it.nextTry,
-                    option("alertAfter")?.toLongOrNull() ?: 0) }
-                deadlines.filter { it > now() && it < Long.MAX_VALUE }.minOrNull()
-            }
+            val next = repo.read { nextRetry(now()) }
             if (next != null) Work.send(applicationContext, (next - now()).coerceAtLeast(5000))
             Result.success()
         } catch (_: Exception) {
