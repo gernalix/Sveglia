@@ -4,7 +4,7 @@ Alarms Everywhere espone un `ContentProvider` locale. Il client non ha bisogno d
 
 ## Visibilità e consenso
 
-Inserisci sotto `<manifest>` dell'app chiamante:
+Aggiungi il seguente blocco sotto `<manifest>` nell'app chiamante.
 
 ```xml
 <queries>
@@ -31,6 +31,8 @@ fun richiediAccesso() = access.launch(client.authorization())
 La schermata presenta nome, package, impronta di firma e tre autorizzazioni indipendenti. La gestione copre creazione futura, aggiornamento e cancellazione. L'avvio immediato e l'arresto richiedono ciascuno il proprio consenso. Lo stato è consultabile se resta almeno un'autorizzazione. Da **Dispositivi → App autorizzate** puoi revocarle anche singolarmente.
 
 Il provider verifica UID Binder, package e impronta SHA-256 dei certificati di firma a ogni operazione. Rifiuta UID condivisi e firme diverse. L'identità non viene letta dagli extra. Una rotazione della firma richiede un nuovo consenso. L'identificativo è separato per applicazione e firma. Un'app non può indirizzare una sveglia manuale o creata da un altro chiamante.
+
+Per il collaudo con pacchetti paralleli usa la [procedura della coppia QA](COLLAUDO.md#chiamate-da-unaltra-app-android). Il client di prova e il provider conservano UID separati. La variante QA indirizza l'autorità `io.github.gernalix.sveglia.qa.api` e la stessa classe di consenso dell'app principale, nel package QA. Per un'integrazione normale lascia il valore predefinito del parametro `isolatedQa`.
 
 ## Operazioni
 

@@ -95,6 +95,9 @@ jobs:
           cp sample/build/outputs/apk/debug/sample-debug.apk dist/Client-demo.apk
           buildtools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
           python3 -m ci.sign_preview "$buildtools/apksigner"
+          python3 ci/android_pair.py "$buildtools" io.github.gernalix.sveglia dist/AlarmsEverywhere-debug.apk dist/AlarmsEverywhere-tests.apk
+          "$buildtools/zipalign" -c -P 16 4 dist/AlarmsEverywhere-unsigned.apk
+          "$buildtools/zipalign" -c -P 16 4 dist/AlarmsEverywhere-preview.apk
           cd dist
           "$buildtools/apksigner" verify --print-certs AlarmsEverywhere-preview.apk
           "$buildtools/apksigner" verify --print-certs AlarmsEverywhere-debug.apk
@@ -166,16 +169,21 @@ jobs:
         if: github.event_name != 'pull_request'
         run: |
           sha256sum --check ci/wrapper.sha256
-          ./gradlew --no-daemon --console=plain -PisolatedDeviceChecks=true :app:assembleDebug :app:assembleDebugAndroidTest
+          ./gradlew --no-daemon --console=plain -PisolatedDeviceChecks=true :app:assembleDebug :app:assembleDebugAndroidTest :sample:assembleDebug :sample:assembleDebugAndroidTest
           buildtools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          "$buildtools/apksigner" verify app/build/isolated/outputs/apk/debug/app-debug.apk
-          "$buildtools/apksigner" verify app/build/isolated/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          mkdir -p dist/qa
+          cp app/build/isolated/outputs/apk/debug/app-debug.apk dist/qa/AlarmsEverywhere-QA.apk
+          cp app/build/isolated/outputs/apk/androidTest/debug/app-debug-androidTest.apk dist/qa/AlarmsEverywhere-QA-tests.apk
+          cp sample/build/isolated/outputs/apk/debug/sample-debug.apk dist/qa/Client-QA.apk
+          cp sample/build/isolated/outputs/apk/androidTest/debug/sample-debug-androidTest.apk dist/qa/Client-QA-tests.apk
+          python3 ci/android_pair.py "$buildtools" io.github.gernalix.sveglia.qa dist/qa/AlarmsEverywhere-QA.apk dist/qa/AlarmsEverywhere-QA-tests.apk
+          python3 ci/android_pair.py "$buildtools" org.example.alarmclient.qa dist/qa/Client-QA.apk dist/qa/Client-QA-tests.apk
+          cd dist/qa
+          sha256sum *.apk | tee SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request'
         with:
           name: Physical-QA-${{ github.sha }}
-          path: |
-            app/build/isolated/outputs/apk/debug/app-debug.apk
-            app/build/isolated/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          path: dist/qa/
           if-no-files-found: error
           retention-days: 7

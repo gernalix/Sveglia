@@ -21,7 +21,7 @@ python3 ci/guard.py
 python3 ci/companion_archive.py
 ```
 
-Per ricostruire la coppia Android isolata, esegui separatamente `./gradlew --no-daemon -PisolatedDeviceChecks=true :app:assembleDebug :app:assembleDebugAndroidTest`. L'output finisce in `app/build/isolated/outputs/apk`. La CI esegue anche Ruff con wheel Linux vincolata da hash, verifica delle unità systemd, analisi degli script di installazione, Gitleaks sull'albero e su tutta la cronologia raggiungibile, e verifica delle firme di prova con apksigner.
+Per ricostruire le varianti Android isolate, esegui separatamente `./gradlew --no-daemon -PisolatedDeviceChecks=true :app:assembleDebug :app:assembleDebugAndroidTest :sample:assembleDebug :sample:assembleDebugAndroidTest`. L'output finisce in `app/build/isolated/outputs/apk` e `sample/build/isolated/outputs/apk`. La CI esegue anche Ruff con wheel Linux vincolata da hash, verifica delle unità systemd, analisi degli script di installazione, Gitleaks sull'albero e su tutta la cronologia raggiungibile, e verifica delle firme di prova con apksigner.
 
 | Artifact della CI | Contenuto |
 | --- | --- |
@@ -29,7 +29,7 @@ Per ricostruire la coppia Android isolata, esegui separatamente `./gradlew --no-
 | Debug | APK per i test strumentali |
 | Test-client | Test strumentali per l'APK debug e client indipendente dell'API |
 | Release-unsigned | Build release senza firma privata |
-| Physical-QA | Applicazione con ID separato e test abbinati |
+| Physical-QA | App e client di prova con ID separati, due suite strumentali e digest dei quattro APK |
 | Fedora | Archivio con sorgenti Python, unità, installer e istruzioni |
 | Prove | Report XML dei test JVM, output lint, schema Room e immagini sintetiche delle sezioni |
 

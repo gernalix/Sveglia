@@ -16,11 +16,14 @@ adb shell am instrument -w -e class io.github.gernalix.sveglia.DeviceChecks \
   io.github.gernalix.sveglia.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Per le prove isolate del pacchetto QA, scarica l'artifact **Physical-QA** dello stesso run e installa i due APK al suo interno.
+Per le prove isolate del pacchetto QA, scarica l'artifact **Physical-QA** dello stesso run e verifica le somme interne e installa i quattro APK abbinati. Queste istruzioni riguardano il formato dell'artifact con client QA separato.
 
 ```sh
-adb install debug/app-debug.apk
-adb install -t androidTest/debug/app-debug-androidTest.apk
+sha256sum --check SHA256SUMS
+adb install AlarmsEverywhere-QA.apk
+adb install -t AlarmsEverywhere-QA-tests.apk
+adb install Client-QA.apk
+adb install -t Client-QA-tests.apk
 adb shell am instrument -w -e class io.github.gernalix.sveglia.DeviceChecks \
   io.github.gernalix.sveglia.qa.test/androidx.test.runner.AndroidJUnitRunner
 ```
@@ -34,6 +37,23 @@ adb shell am instrument -w -e class io.github.gernalix.sveglia.AlarmAcceptance \
 ```
 
 Prima di scollegare la rete, considera che il debug wireless può interrompersi. Preferisci il cavo per le verifiche di assenza rete. La prova manuale si svolge anche senza ADB. Non disattivare forzatamente reti, Bluetooth o protezioni tramite script.
+
+## Chiamate da un'altra app Android
+
+Il client QA usa un altro UID e punta solo ad **Alarms Everywhere QA**. Prima della concessione e dopo la revoca esegui il controllo di rifiuto. Apri **Client di prova QA → Richiedi accesso**, controlla il package e scegli esplicitamente le autorizzazioni. La modalità `manage` verifica la creazione idempotente, lo stato, la modifica e la cancellazione di una sveglia di prova. Richiede Gestione e le sveglie esatte. La modalità `ring` richiede anche Avvio immediato e Arresto, verifica prima il consenso di arresto e fa suonare il dispositivo. Usala solo nella finestra concordata. Se la prova si interrompe, controlla Agenda e usa Arresta.
+
+```sh
+runner=org.example.alarmclient.qa.test/androidx.test.runner.AndroidJUnitRunner
+suite=org.example.alarmclient.ApiAcceptance
+adb shell am instrument -w -e class "$suite#noAccess" -e mode denied "$runner"
+# Dopo il consenso in Client di prova QA
+adb shell am instrument -w -e class "$suite#manageOwnAlarm" -e mode manage "$runner"
+# Solo con verifica udibile autorizzata
+adb shell am instrument -w -e class "$suite#immediateAndStop" -e mode ring -e audible yes "$runner"
+# Revoca da Dispositivi e ripeti il controllo noAccess
+```
+
+Per ogni comando verifica l'esecuzione di un test effettivo. Un test saltato o un runner privo di test non prova la funzione. Il client non può concedersi accesso da solo.
 
 ## Companion e collegamento isolato
 

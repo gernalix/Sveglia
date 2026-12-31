@@ -13,7 +13,7 @@ import java.util.concurrent.Executors
 
 class ClientActivity : ComponentActivity() {
     private val executor = Executors.newSingleThreadExecutor()
-    private val client by lazy { AlarmClient(this) }
+    private val client by lazy { AlarmClient(this, packageName == "org.example.alarmclient.qa") }
     private lateinit var result: TextView
     private val grant = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         result.text = if (it.resultCode == RESULT_OK) "Autorizzata" else "Richiesta annullata"
@@ -29,7 +29,7 @@ class ClientActivity : ComponentActivity() {
         }
         result = TextView(this).apply {
             textSize = 20f
-            text = "Alarms Everywhere · API v1"
+            text = if (packageName.endsWith(".qa")) "Alarms Everywhere QA · API v1" else "Alarms Everywhere · API v1"
         }
         layout.addView(result)
         fun button(label: String, block: () -> Unit) {

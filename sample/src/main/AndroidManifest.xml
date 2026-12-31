@@ -1,9 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <queries>
-        <package android:name="io.github.gernalix.sveglia"/>
-        <provider android:authorities="io.github.gernalix.sveglia.api"/>
+        <package android:name="${alarmTarget}"/>
+        <provider android:authorities="${alarmTarget}.api"/>
     </queries>
-    <application android:allowBackup="false" android:label="Client di prova" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <application android:allowBackup="false" android:label="${appLabel}" android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity android:name=".ClientActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
