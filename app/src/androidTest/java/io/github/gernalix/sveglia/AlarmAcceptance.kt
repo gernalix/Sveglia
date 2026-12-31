@@ -73,6 +73,13 @@ class AlarmAcceptance {
         check(repo.read { option("google") != "1" && !relayEnabled() && schedule().isEmpty() && pending().isEmpty() })
         check(Secret.entries.none(repo.credentials::has))
         val peer = args.getString("qaCertificate")
+        val fromDeepIdle = when (args.getString("fromDeepIdle")) {
+            null -> false
+            "yes" -> true
+            else -> error("INVALID_IDLE_ARGUMENT")
+        }
+        check(!fromDeepIdle || peer == null) { "IDLE_REQUIRES_LOCAL_QA" }
+        val display = context.getSystemService(PowerManager::class.java)
         val prior = HttpsURLConnection.getDefaultSSLSocketFactory()
         val sdk = SyncEngine(repo)
         val spec = Spec(devices = if (peer == null) listOf(PHONE) else listOf(PHONE, DESKTOP),
@@ -106,12 +113,27 @@ class AlarmAcceptance {
                 check(repo.read { incident("relay") == null }) { "RELAY_NOT_READY" }
                 report("HTTPS_OK")
             }
+            if (fromDeepIdle) {
+                // Una sveglia imminente può impedire già l'ingresso in Doze profondo.
+                // Attendi il riscontro del telefono prima di registrare la sveglia.
+                report("WAITING_FOR_DEEP_IDLE")
+                check(waitFor(30_000) { !display.isInteractive && display.isDeviceIdleMode }) {
+                    "DEEP_IDLE_NOT_OBSERVED"
+                }
+                SystemClock.sleep(350)
+                check(!display.isInteractive && display.isDeviceIdleMode) { "DEEP_IDLE_TRANSIENT" }
+            }
             val due = now() + delay * 1000
             val key = executionId(stableId("manual", spec.id), due)
+            if (fromDeepIdle) {
+                check(!display.isInteractive && display.isDeviceIdleMode) { "DEEP_IDLE_LEFT_EARLY" }
+                report("DEEP_IDLE_BEFORE_ARM")
+            }
             run = key
             repo.manual(ManualRow(spec.id, "Prova dedicata", due, "manual"), spec)
             check(repo.read { programming(key, PHONE)?.state == "scheduled" }) { "ARM_FAILED" }
             report("ARMED")
+            if (fromDeepIdle) report("AFTER_ARM idle=" + display.isDeviceIdleMode)
             if (peer != null) {
                 check(waitFor(6000) {
                     sdk.relayOnly()
@@ -121,7 +143,6 @@ class AlarmAcceptance {
                 }) { "PEER_DID_NOT_ARM" }
                 report("DESKTOP_ARMED")
             }
-            val display = context.getSystemService(PowerManager::class.java)
             val filter = context.getSystemService(NotificationManager::class.java)
             val connection = context.getSystemService(ConnectivityManager::class.java)
             var screenOn = true

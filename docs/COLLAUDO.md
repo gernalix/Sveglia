@@ -40,6 +40,34 @@ Prima di scollegare la rete, considera che il debug wireless può interrompersi.
 
 Il test accetta anche `-e delay 120 -e ringMs 4500` per osservare più cicli. La durata del suono è limitata a cinque secondi prima della richiesta di arresto. Il rapporto indica lo stato interattivo, la disponibilità della rete, il filtro Non disturbare e lo stato Doze osservati prima della scadenza. Controlla separatamente l’apertura di RingActivity e lo stato del player.
 
+### Partenza da Doze profondo
+
+Android può rinviare l’ingresso in Doze quando c’è una sveglia imminente. La [regola di Android 17](https://android.googlesource.com/platform/frameworks/base/+/refs/heads/android17-release/apex/jobscheduler/service/java/com/android/server/DeviceIdleController.java#3950) confronta la prima scadenza che interrompe il riposo con `min_time_to_alarm`. Anche il comando di prova rispetta questo controllo. Verifica prima che la scadenza sia oltre la soglia e che non ci sia già una prova forzata in corso. Lascia intatte soglia, orologio, sveglie e protezioni.
+
+Su un dispositivo autorizzato prepara due terminali con lo stesso `ANDROID_SERIAL`. Spegni lo schermo. Nel primo terminale avvia la prova locale separata.
+
+```sh
+adb shell am instrument -w -e class io.github.gernalix.sveglia.AlarmAcceptance \
+  -e audible yes -e fromDeepIdle yes -e delay 25 \
+  io.github.gernalix.sveglia.qa.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Quando compare `WAITING_FOR_DEEP_IDLE`, usa il secondo terminale. Esegui il blocco solo se `mForceIdle=false` e la modalità profonda è abilitata. Tieni disponibile una connessione ADB affidabile per il ripristino.
+
+```sh
+(
+  set -e
+  trap 'adb shell cmd deviceidle unforce' EXIT
+  adb shell cmd deviceidle force-idle deep
+  adb shell cmd deviceidle get deep
+  sleep 35
+)
+```
+
+In caso di interruzione verifica subito `mForceIdle=false` in `adb shell dumpsys deviceidle`. Se la prova ha lasciato la forzatura attiva esegui `adb shell cmd deviceidle unforce`. Se Android rifiuta il passaggio, la prova attende al massimo 30 secondi e termina senza programmare la sveglia.
+
+La sequenza attesa è `IDLE` sul sistema e, nel primo terminale, `DEEP_IDLE_BEFORE_ARM`, `ARMED`, `AFTER_ARM`, `START`, `ACTIVE_AT_STOP`, `LOCAL_STOPPED` e un test superato. Riporta separatamente lo stato al momento della programmazione e quello osservato prima della scadenza. Android può [uscire da Doze per consegnare una sveglia](https://developer.android.com/training/monitoring-device-state/doze-standby). Lo schermo spento da solo non prova il riposo profondo. Questa prova misura la programmazione da uno stato di riposo già raggiunto. Non misura un’intera notte di inattività naturale.
+
 ## Confronto delle revisioni Calendar su hardware
 
 Usa gli APK QA compilati dallo stesso commit dello strumento, senza account, altre prove in corso o sveglie QA programmate. Abilita le sveglie esatte per QA. Con `ANDROID_SERIAL` sul telefono autorizzato, dalla radice del progetto esegui il comando seguente.
