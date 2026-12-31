@@ -63,6 +63,21 @@ class PlannerTest {
         assertTrue(dao.schedule().isEmpty())
     }
 
+    @Test fun preUpgradeAlarmAndPendingRemovalUseTheSameEditorSafeTitle() {
+        val row = ManualRow("band", "Prova", 1200000, "manual")
+        dao.save(row)
+        dao.replaceSpecs("manual:band", listOf(Spec("band", devices = listOf(BAND))))
+        dao.reconcile(clock, band, 120000)
+        val current = dao.band().single()
+        val previous = "SV-" + stableId("band", "unit", current.run).take(32)
+        dao.save(current.copy(tag = previous))
+        dao.save(row.copy(enabled = false))
+        dao.reconcile(clock, band, 130000)
+        assertEquals(previous, dao.removals().single().tag)
+        dao.reconcile(clock, band, 140000, reconnect = true)
+        assertEquals(listOf(current.tag, current.tag), dismissed)
+    }
+
     @Test fun pauseResumeAndRetryOwnRemovalOnlyUntilDue() {
         val row = ManualRow("band", "Prova", 1200000, "manual")
         dao.save(row)

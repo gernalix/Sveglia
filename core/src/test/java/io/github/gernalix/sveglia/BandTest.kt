@@ -20,6 +20,21 @@ class BandTest {
             assertNull(nextBandTime(epoch("2026-10-25T" + h + ":30:00Z"), epoch("2026-10-24T20:00:00Z"), zone))
         }
     }
+    @Test fun titlesFitTheEditorAndOnlyExactOwnedRowsCanBeRetired() {
+        val old = "SV-" + stableId("band", "unit", "demo").take(32)
+        val current = bandTag("unit", "demo")
+        assertEquals(32, current.length)
+        assertEquals(old.take(32), current)
+        for (stored in listOf(current, old)) {
+            assertEquals(current, ownedBandTag("unit", "demo", stored))
+            assertNull(ownedBandTag("other", "demo", stored))
+            assertNull(ownedBandTag("unit", "different", stored))
+        }
+        for (foreign in listOf("SV-", current.dropLast(1), old.dropLast(1), current + "xyz", old + "x")) {
+            assertNull(ownedBandTag("unit", "demo", foreign))
+        }
+    }
+
     @Test fun reservedSlotsOnly() {
         val n = epoch("2026-03-28T17:00:00Z")
         val results = bandWindow(listOf(BandCandidate("a", n+600000), BandCandidate("b", n+600000),

@@ -21,7 +21,17 @@ fun nextBandTime(due: Long, now: Long, zone: ZoneId): BandTime? {
     return BandTime(local.hour, local.minute)
 }
 
-fun bandTag(installation: String, run: String) = "SV-" + stableId("band", installation, run).take(32)
+// Il limite dell'editor comprende anche il prefisso. Il filtro di rimozione cerca una sottostringa.
+private const val TITLE_LIMIT = 32
+private fun legacyTitle(installation: String, run: String) = "SV-" + stableId("band", installation, run).take(32)
+fun bandTag(installation: String, run: String) = legacyTitle(installation, run).take(TITLE_LIMIT)
+
+/** Convalida l'intero valore persistito prima di generare la ricerca per titolo, anche per la RC 1. */
+fun ownedBandTag(installation: String, run: String, stored: String): String? {
+    val original = legacyTitle(installation, run)
+    val current = original.take(TITLE_LIMIT)
+    return current.takeIf { stored == current || stored == original }
+}
 
 data class BandCandidate(val run: String, val due: Long)
 data class BandDecision(val run: String, val time: BandTime?, val issue: String?)

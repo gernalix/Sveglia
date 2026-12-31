@@ -111,11 +111,11 @@ class Gadgetbridge(private val context: Context) : BandDriver {
         .putExtra("device", row.address).putExtra("title", row.tag)
 
     override fun set(row: BandRow, time: BandTime) {
-        require(available(row.app) && row.tag.matches(Regex("SV-[0-9a-f]{32}")))
+        require(available(row.app) && row.tag.matches(Regex("SV-[0-9a-f]{29}")))
         context.sendBroadcast(intent(ACTION_SET, row).putExtra("hour", time.hour).putExtra("minutes", time.minute))
     }
     override fun dismiss(row: BandRow) {
-        require(available(row.app) && row.tag.matches(Regex("SV-[0-9a-f]{32}")))
+        require(available(row.app) && row.tag.matches(Regex("SV-[0-9a-f]{29}")))
         context.sendBroadcast(intent(ACTION_DISMISS, row).putExtra("mode", "title"))
     }
 }

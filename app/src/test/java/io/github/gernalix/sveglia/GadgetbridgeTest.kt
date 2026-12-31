@@ -29,6 +29,9 @@ class GadgetbridgeTest {
         assertTrue(bridge.available(GADGETBRIDGE))
         val row = BandRow("run", bandTag("unit", "run"), 600000, "UTC", 60000,
             List(6) { "A" + it }.joinToString(":"), GADGETBRIDGE)
+        assertEquals(32, row.tag.length)
+        assertFails { bridge.dismiss(row.copy(tag = row.tag.dropLast(1))) }
+        assertFails { bridge.set(row.copy(tag = row.tag + "abc"), BandTime(8, 15)) }
         bridge.set(row, BandTime(8, 15))
         bridge.dismiss(row)
         assertFails { bridge.dismiss(row.copy(tag = "SV-")) }

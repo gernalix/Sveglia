@@ -137,15 +137,16 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
     // Alla riconnessione ripeti solo la rimozione dei titoli che abbiamo realmente creato.
     for (retired in removals()) {
         val isCurrent = existing[retired.run]?.let { it.address == retired.address && it.app == retired.app } == true
-        if (retired.due <= at || isCurrent || retired.tag != bandTag(install, retired.run)) {
+        val title = ownedBandTag(install, retired.run, retired.tag)
+        if (retired.due <= at || isCurrent || title == null) {
             forgetRemoval(retired.run, retired.address, retired.app)
         } else if (reconnect && driver.available(retired.app)) {
-            val result = runCatching { driver.dismiss(retired.original()) }
+            val result = runCatching { driver.dismiss(retired.original().copy(tag = title)) }
             if (result.isSuccess) save(retired.copy(sent = at))
         }
     }
     for (row in existing.values) {
-        if (row.tag != bandTag(install, row.run)) continue
+        val title = ownedBandTag(install, row.run, row.tag) ?: continue
         // Non disattivare un allarme nativo mentre la Band potrebbe ancora vibrare.
         if (at >= row.due && at - row.due < 60 * 60_000L) continue
         val same = row.zone == zone.id && row.address == address && row.app == app
@@ -156,7 +157,7 @@ fun Store.reconcileBand(driver: BandDriver, at: Long, reconnect: Boolean) {
         }
         val id = "band-remove:" + row.run
         if ((incident(id)?.nextTry ?: 0) > at && !reconnect) continue
-        if (driver.available(row.app) && runCatching { driver.dismiss(row) }.isSuccess) {
+        if (driver.available(row.app) && runCatching { driver.dismiss(row.copy(tag = title)) }.isSuccess) {
             forgetBand(row.run)
             if (row.due > at) save(BandRemoval(row.run, row.tag, row.due, row.zone, at, row.address, row.app))
             recover(id, at)
