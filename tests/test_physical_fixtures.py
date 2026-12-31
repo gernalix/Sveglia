@@ -3,10 +3,15 @@ import gzip
 import json
 import unittest
 
+from tools.alert_acceptance import exercise
 from tools.calendar_acceptance import desktop, encoded, scenario
 
 
 class PhysicalFixtures(unittest.TestCase):
+    def test_loopback_failure_threshold_persistence_and_recovery(self):
+        counts, _ = exercise()
+        self.assertEqual([0, 0, 1, 1, 1], counts)
+
     def test_calendar_edits_match_expected_runs_and_cross_the_transport_unchanged(self):
         data = scenario(1_800_000_000_000)
         wire = encoded(data)

@@ -50,6 +50,21 @@ python3 -m tools.calendar_acceptance --physical-qa
 
 Le otto pagine sintetiche alimentano i lettori Calendar dei due client. Vengono controllati gli identificativi e gli istanti di ogni attivazione prevista dopo creazione, modifica e cancellazione, poi dopo l’aggiunta di una serie, lo spostamento con eccezione, la modifica generale, il ripristino dell’eredità e la rimozione della serie. Il companion usa un database temporaneo. Android usa Room in memoria e programma davvero sveglie di prova distanti almeno un’ora. Per ciascun passaggio verifica il registro di avvio e i PendingIntent, poi cancella le programmazioni anche in caso di errore. Verifica gli indicatori `FEDORA_CALENDAR_STEPS 8`, `CALENDAR_8_CLEAN` e un test effettivamente riuscito. L’esercizio non copre il consenso OAuth o i server Google.
 
+## Filtri dello storico e campi protetti
+
+Con il telefono sbloccato e disponibile, esegui le due verifiche visive automatiche nella sola variante QA. Lo storico visualizzato contiene esclusivamente tre righe sintetiche. Il test seleziona la data, combina dispositivo, esito e regola, azzera i filtri e cerca per origine e titolo.
+
+```sh
+adb shell am instrument -w -e class io.github.gernalix.sveglia.ScreenAcceptance \
+  io.github.gernalix.sveglia.qa.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+Per ciascuno dei tre campi il test chiama direttamente il metodo Android `autofill` con un marcatore casuale, verifica testo oscurato e conferma della compilazione, quindi cancella il valore. La prova del selettore, della biometria e del riempimento da 1Password resta separata.
+
+## Soglia degli avvisi con guasti HTTPS
+
+Esegui `python3 -m tools.alert_acceptance`. Un server effimero sul solo loopback restituisce quattro errori HTTP 503 e poi una conferma. L’archivio di prova viene chiuso e riaperto a ogni passaggio. Le richieste destinate a Telegram usano un ricevitore HTTPS locale. La sequenza cumulativa prevista è `[0, 0, 1, 1, 1]` con la soglia impostata a tre e l’avviso di ripristino disattivato. Non vengono lette credenziali reali o inviate notifiche esterne.
+
 ## Chiamate da un'altra app Android
 
 Il client QA usa un altro UID e punta solo ad **Alarms Everywhere QA**. Prima della concessione e dopo la revoca esegui il controllo di rifiuto. Apri **Client di prova QA → Richiedi accesso**, controlla il package e scegli esplicitamente le autorizzazioni. La modalità `manage` verifica la creazione idempotente, lo stato, la modifica e la cancellazione di una sveglia di prova. Richiede Gestione e le sveglie esatte. La modalità `ring` richiede anche Avvio immediato e Arresto, verifica prima il consenso di arresto e fa suonare il dispositivo. Usala solo nella finestra concordata. Se la prova si interrompe, controlla Agenda e usa Arresta.
