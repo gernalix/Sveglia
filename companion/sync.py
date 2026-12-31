@@ -40,7 +40,7 @@ def failed(db, key, subject, target, operation, code, at):
     db.execute("INSERT INTO attempts(operation,attempt,at,code) VALUES(?,?,?,?)", (key, count, at, code))
     if (count >= int(setting(db, "threshold", "3")) and not sent
             and setting(db, "telegram") == "1"):
-        message = (f"Sveglia · {subject}\nDispositivo: {target}\nOperazione: {operation}\n"
+        message = (f"Alarms Everywhere · {subject}\nDispositivo: {target}\nOperazione: {operation}\n"
                    f"Tentativi: {count} · {code}\nModifica non confermata. Controlla il dispositivo e la connessione.")
         db.execute("INSERT OR IGNORE INTO alerts(id,message) VALUES(?,?)", (key, message))
         sent = 1
@@ -56,7 +56,7 @@ def recovered(db, key, at):
     pending = db.execute("DELETE FROM alerts WHERE id=?", (key,)).rowcount
     if not pending and previous["alerted"] and setting(db, "recovery") == "1":
         db.execute("INSERT OR IGNORE INTO alerts(id,message) VALUES(?,?)",
-                   (f"ok-{key}-{at}", f"Sveglia · {previous['subject']} · {previous['target']} di nuovo sincronizzato"))
+                   (f"ok-{key}-{at}", f"Alarms Everywhere · {previous['subject']} · {previous['target']} di nuovo sincronizzato"))
     db.execute("DELETE FROM failures WHERE id=?", (key,))
 
 

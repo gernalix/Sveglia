@@ -124,7 +124,7 @@ def exchange(db, token, body, now=None):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Sveglia"
+    server_version = "AlarmsEverywhere"
     sys_version = ""
 
     def log_message(self, *args):
@@ -172,7 +172,7 @@ class RelayServer(ThreadingHTTPServer):
 
 def main():
     os.umask(0o077)
-    parser = argparse.ArgumentParser(description="Relay Sveglia per un solo nucleo")
+    parser = argparse.ArgumentParser(description="Relay Alarms Everywhere per un solo nucleo")
     parser.add_argument("--db", type=Path, required=True)
     actions = parser.add_subparsers(dest="action", required=True)
     add = actions.add_parser("enroll", help="Legge una chiave casuale da stdin")

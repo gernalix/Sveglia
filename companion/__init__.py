@@ -1,1 +1,1 @@
-"""Sveglia · companion per Linux e servizio di sincronizzazione."""
+"""Alarms Everywhere · companion per Linux e servizio di sincronizzazione."""

@@ -30,7 +30,7 @@ def lock():
 
 
 def parse():
-    cli = argparse.ArgumentParser(prog="sveglia", description="Sveglia per Fedora")
+    cli = argparse.ArgumentParser(prog="sveglia", description="Alarms Everywhere per Fedora")
     sub = cli.add_subparsers(dest="cmd", required=True)
     for name in ("serve", "recover", "doctor", "status", "history", "oauth", "logout", "calendars", "setup"):
         sub.add_parser(name)

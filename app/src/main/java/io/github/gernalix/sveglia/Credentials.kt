@@ -42,22 +42,29 @@ class Credentials(context: Context) {
             Secret.BOT -> require(value.matches(Regex("[0-9]{5,16}:[A-Za-z0-9_-]{20,128}")))
             Secret.CHAT -> require(value.matches(Regex("-?[0-9]{1,24}")))
         }
+        check(encrypted.edit().putString(secret.name, seal(secret.name, value)).commit())
+    }
+
+    fun seal(field: String, value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key())
-        cipher.updateAAD(secret.name.toByteArray())
+        cipher.updateAAD(field.toByteArray())
         val bytes = value.toByteArray()
         try {
             check(cipher.iv.size == 12)
-            val payload = Base64.encodeToString(cipher.iv + cipher.doFinal(bytes), Base64.NO_WRAP)
-            check(encrypted.edit().putString(secret.name, payload).commit())
+            return Base64.encodeToString(cipher.iv + cipher.doFinal(bytes), Base64.NO_WRAP)
         } finally { bytes.fill(0) }
     }
 
     fun read(secret: Secret): String {
-        val packed = Base64.decode(checkNotNull(encrypted.getString(secret.name, null)), Base64.NO_WRAP)
+        return open(secret.name, checkNotNull(encrypted.getString(secret.name, null)))
+    }
+
+    fun open(field: String, value: String): String {
+        val packed = Base64.decode(value, Base64.NO_WRAP)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, packed, 0, 12))
-        cipher.updateAAD(secret.name.toByteArray())
+        cipher.updateAAD(field.toByteArray())
         val clear = cipher.doFinal(packed, 12, packed.size - 12)
         return try { String(clear, Charsets.UTF_8) } finally { clear.fill(0) }
     }

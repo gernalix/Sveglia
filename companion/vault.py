@@ -28,7 +28,7 @@ def get(name):
 def put(name, value):
     if not value or len(value) > 16384 or "\n" in value or "\r" in value:
         raise ValueError("Formato della credenziale non valido")
-    _run(["secret-tool", "store", "--label=Sveglia · " + name, *_attr(name)], data=value.encode())
+    _run(["secret-tool", "store", "--label=Alarms Everywhere · " + name, *_attr(name)], data=value.encode())
 
 
 def forget(name):

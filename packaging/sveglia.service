@@ -1,5 +1,5 @@
 [Unit]
-Description=Sveglia · allarmi locali e sincronizzazione
+Description=Alarms Everywhere · allarmi locali e sincronizzazione
 After=pipewire.service pipewire-pulse.service
 Wants=pipewire.service pipewire-pulse.service
 StartLimitIntervalSec=120

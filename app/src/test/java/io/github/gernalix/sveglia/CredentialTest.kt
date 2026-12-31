@@ -18,7 +18,8 @@ class CredentialTest {
     @Test fun maskedAutofill() {
         var received = ""
         val field = passwordInput(ApplicationProvider.getApplicationContext(), "Prova") { received = it }
-        assertEquals(View.AUTOFILL_HINT_PASSWORD, field.autofillHints!!.single())
+        assertTrue(View.AUTOFILL_HINT_PASSWORD in field.autofillHints!!)
+        assertFalse(View.AUTOFILL_HINT_USERNAME in field.autofillHints!!)
         assertEquals(View.IMPORTANT_FOR_AUTOFILL_YES, field.importantForAutofill)
         assertTrue(field.transformationMethod is PasswordTransformationMethod)
         assertFalse(field.isSaveEnabled)

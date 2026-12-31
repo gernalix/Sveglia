@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Sveglia"
+rootProject.name = "AlarmsEverywhere"
 include(":app", ":core")

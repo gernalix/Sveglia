@@ -20,3 +20,7 @@ Sono stati aggiunti regole, identità, gestione delle pagine Calendar, OAuth des
 ## Companion
 
 Il controllo [c0a0381](https://github.com/gernalix/Sveglia/actions/runs/52918598301) ha convalidato il nucleo Android e rilevato una fixture Python con un tipo errato. Corretto il test senza allargare lo schema di rete. Aggiunti archivio XDG, sincronizzazione, audio, CLI e unità utente. Prossimo passo · verificare il companion e collegare l'interfaccia Android ai servizi.
+
+## Alarms Everywhere
+
+Nome pubblico aggiornato. Identificativo Android, remote e comando del companion restano stabili. La CI [c76f0e8](https://github.com/gernalix/Sveglia/actions/runs/52919609032) ha superato i tre job per il primo archivio Room. I controlli successivi hanno evidenziato una conversione Kotlin tra moduli e un'ipotesi sul numero di suggerimenti Autofill, entrambe corrette. Il candidato ora include UI, servizi, API, sincronizzazione e controlli su dispositivo separati. Prossimo passo · convalidare l'intero APK e la distribuzione.

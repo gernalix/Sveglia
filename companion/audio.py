@@ -167,8 +167,8 @@ class Buttons:
             if shutil.which("notify-send"):
                 try:
                     self.visible[run] = (subprocess.Popen(
-                        ["notify-send", "--app-name=Sveglia", "--urgency=critical", "--expire-time=0",
-                         "--action=stop=Arresta", "Sveglia", "Allarme in corso"],
+                        ["notify-send", "--app-name=Alarms Everywhere", "--urgency=critical", "--expire-time=0",
+                         "--action=stop=Arresta", "Alarms Everywhere", "Allarme in corso"],
                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     ), time.monotonic())
                 except OSError:

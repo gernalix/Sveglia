@@ -115,7 +115,7 @@ fun Store.fail(id: String, subject: String, target: String, action: String, code
     val retry = at + retryDelay(count, option("retry")?.toIntOrNull() ?: 5)
     val alert = count >= (option("threshold")?.toIntOrNull() ?: 3) && option("telegram") == "1"
     if (alert && old?.alerted != true) {
-        val message = "Sveglia · $subject\nDispositivo: $target\nOperazione: $action\nTentativi: $count · $code\n" +
+        val message = "Alarms Everywhere · $subject\nDispositivo: $target\nOperazione: $action\nTentativi: $count · $code\n" +
             "Modifica non confermata. Controlla il dispositivo e la connessione."
         save(Alert(id, message, at, 0))
     }
@@ -127,7 +127,7 @@ fun Store.fail(id: String, subject: String, target: String, action: String, code
 fun Store.recover(id: String, at: Long) {
     val old = incident(id) ?: return
     if (dropAlert(id) == 0 && old.alerted && option("recovery") == "1") {
-        save(Alert(freshId(), "Sveglia · " + old.subject + " · " + old.target + " di nuovo sincronizzato", at, 0))
+        save(Alert(freshId(), "Alarms Everywhere · " + old.subject + " · " + old.target + " di nuovo sincronizzato", at, 0))
     }
     resolve(id)
 }
@@ -137,7 +137,7 @@ fun Store.applyBatch(info: CalRow, batch: Batch, encryptedCursor: String, at: Lo
     fun remote(obj: GoogleObject) {
         val previous = policy(obj.key)
         val parsed = runCatching { obj.metadata() }
-        val warning = if (parsed.isFailure) "Metadati Sveglia non validi" else null
+        val warning = if (parsed.isFailure) "Metadati Alarms Everywhere non validi" else null
         save(EventRow(obj.key, info.id, obj.id, obj.etag, obj.raw, warning))
         if (previous?.state in listOf("pending", "conflict", "local")) return
         val p = parsed.getOrNull()

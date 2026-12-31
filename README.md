@@ -1,4 +1,4 @@
-# Sveglia
+# Alarms Everywhere
 
 Sveglie locali per Android e Fedora, con eventi Google Calendar, regole, integrazione Gadgetbridge e API per altre app Android.
 

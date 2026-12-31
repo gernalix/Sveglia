@@ -1,4 +1,4 @@
-name: Verifica Sveglia
+name: Verifica Alarms Everywhere
 on:
   push:
     branches: [main, 'codex/**']
@@ -78,18 +78,18 @@ jobs:
         if: hashFiles('app/src/main/**/MainActivity.kt') != ''
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/Sveglia-debug.apk
-          cp app/build/outputs/apk/release/app-release-unsigned.apk dist/Sveglia-unsigned.apk
-          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk dist/Sveglia-tests.apk
+          cp app/build/outputs/apk/debug/app-debug.apk dist/AlarmsEverywhere-debug.apk
+          cp app/build/outputs/apk/release/app-release-unsigned.apk dist/AlarmsEverywhere-unsigned.apk
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk dist/AlarmsEverywhere-tests.apk
           cd dist
           buildtools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-          "$buildtools/apksigner" verify --print-certs Sveglia-debug.apk
-          "$buildtools/apksigner" verify Sveglia-tests.apk
+          "$buildtools/apksigner" verify --print-certs AlarmsEverywhere-debug.apk
+          "$buildtools/apksigner" verify AlarmsEverywhere-tests.apk
           sha256sum *.apk | tee SHA256SUMS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: github.event_name != 'pull_request' && hashFiles('dist/*.apk') != ''
         with:
-          name: Sveglia-${{ github.sha }}
+          name: AlarmsEverywhere-${{ github.sha }}
           path: dist/
           if-no-files-found: error
           retention-days: 14

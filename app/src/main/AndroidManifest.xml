@@ -1,5 +1,55 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+    <uses-permission android:name="android.permission.VIBRATE"/>
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+    <queries>
+        <package android:name="nodomain.freeyourgadget.gadgetbridge"/>
+        <package android:name="com.google.android.gms"/>
+    </queries>
     <application android:allowBackup="false" android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name" android:theme="@style/Theme.Sveglia"
-        android:usesCleartextTraffic="false" android:supportsRtl="true" />
+        android:label="@string/app_name" android:theme="@style/Theme.AlarmsEverywhere"
+        android:usesCleartextTraffic="false" android:supportsRtl="true"
+        android:fullBackupContent="false" android:dataExtractionRules="@xml/data_extraction">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity>
+        <activity android:name=".RingActivity" android:exported="false" android:directBootAware="true"
+            android:excludeFromRecents="true" android:launchMode="singleTop"
+            android:showWhenLocked="true" android:turnScreenOn="true" android:taskAffinity=""/>
+        <service android:name=".AlarmService" android:exported="false" android:directBootAware="true"
+            android:foregroundServiceType="mediaPlayback" android:stopWithTask="false"/>
+        <receiver android:name=".ClockReceiver" android:exported="false" android:directBootAware="true"/>
+        <receiver android:name=".RestoreReceiver" android:exported="false" android:directBootAware="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.TIME_SET"/>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED"/>
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".ConnectionReceiver" android:exported="true"
+            android:permission="android.permission.BLUETOOTH_PRIVILEGED">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED"/>
+            </intent-filter>
+        </receiver>
+        <activity android:name=".GrantActivity" android:exported="true" android:excludeFromRecents="true"
+            android:theme="@style/Theme.AlarmsEverywhere"/>
+        <provider android:name=".AlarmProvider" android:authorities="io.github.gernalix.sveglia.api"
+            android:exported="true" android:grantUriPermissions="false"/>
+    </application>
 </manifest>
