@@ -1,0 +1,28 @@
+package io.github.gernalix.sveglia
+
+import android.text.method.PasswordTransformationMethod
+import android.view.View
+import android.view.autofill.AutofillValue
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], manifest = Config.NONE)
+class CredentialTest {
+    @Test fun maskedAutofill() {
+        var received = ""
+        val field = passwordInput(ApplicationProvider.getApplicationContext(), "Prova") { received = it }
+        assertEquals(View.AUTOFILL_HINT_PASSWORD, field.autofillHints!!.single())
+        assertEquals(View.IMPORTANT_FOR_AUTOFILL_YES, field.importantForAutofill)
+        assertTrue(field.transformationMethod is PasswordTransformationMethod)
+        assertFalse(field.isSaveEnabled)
+        field.autofill(AutofillValue.forText("synthetic-value"))
+        assertEquals("synthetic-value", received)
+    }
+}
