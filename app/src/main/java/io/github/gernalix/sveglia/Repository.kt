@@ -252,20 +252,24 @@ internal fun Store.recordAudio(row: Scheduled, entry: RingItem) {
     if (first != null && old?.started == null) observe(row.run, "fired", first)
 }
 
-fun Store.halt(run: String, by: String, requested: Long, at: Long): Boolean {
+fun Store.halt(run: String, by: String, requested: Long, at: Long, fromPeer: Boolean = by != PHONE): Boolean {
     val row = schedule(run)
-    if (by != PHONE && row?.spec()?.syncStop == false) return false
+    if (fromPeer && row?.spec()?.syncStop == false) return false
     val previous = past(run)
-    if (by == PHONE && row?.state != "active" && previous?.started == null) return false
+    if (!fromPeer && row?.state != "active" && previous?.started == null) return false
     if (mark(StopRow(run, by, requested)) < 0) return true
     if (previous != null) {
         save(previous.copy(outcome = if (previous.started != null) "stopped" else previous.outcome,
             stopped = if (previous.started != null || row?.state == "active") at else previous.stopped, requestedBy = by, requested = requested))
-    } else if (row != null) save(snapshotHistory(row, "cancelled").copy(requestedBy = by, requested = requested))
+    } else if (row != null) {
+        val observed = traces(run).filter { it.device == by }.map { it.state }
+        val result = when { "stopped" in observed -> "stopped"; "fired" in observed -> "fired"; else -> "cancelled" }
+        save(snapshotHistory(row, result).copy(requestedBy = by, requested = requested))
+    }
     if (row != null) {
         unschedule(run)
         if (row.state == "active") observe(run, "stopped", at)
-        if (by == PHONE && row.spec().syncStop && DESKTOP in row.spec().devices)
+        if (!fromPeer && row.spec().syncStop && DESKTOP in row.spec().devices)
             queue("stop", run, JSONObject().put("at", requested), at)
     }
     return true

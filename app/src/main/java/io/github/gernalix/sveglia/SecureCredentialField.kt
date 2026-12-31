@@ -7,6 +7,7 @@ import android.text.InputType
 import android.text.method.PasswordTransformationMethod
 import android.view.View
 import android.view.autofill.AutofillManager
+import android.view.autofill.AutofillValue
 import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import androidx.compose.foundation.layout.Column
@@ -49,8 +50,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.widget.doAfterTextChanged
 
-internal fun passwordInput(context: Context, label: String, onChange: (String) -> Unit): EditText =
-    EditText(context).apply {
+internal fun passwordInput(
+    context: Context, label: String, onFilled: () -> Unit = {}, onChange: (String) -> Unit,
+): EditText = object : EditText(context) {
+        override fun autofill(value: AutofillValue) {
+            super.autofill(value)
+            if (value.isText && !text.isNullOrEmpty() && android.text.TextUtils.equals(text, value.textValue)) onFilled()
+        }
+    }.apply {
         id = R.id.password
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_YES
         setAutofillHints(View.AUTOFILL_HINT_PASSWORD)
@@ -77,6 +84,8 @@ fun SecureCredentialField(label: String, onValueChange: (String) -> Unit, modifi
     var noSuggestions by remember { mutableStateOf(false) }
     var noAssociatedLogin by remember { mutableStateOf(false) }
     var looking by remember { mutableStateOf(false) }
+    var supplied by remember { mutableStateOf(false) }
+    val deliver by androidx.compose.runtime.rememberUpdatedState(onValueChange)
     val scope = rememberCoroutineScope()
     DisposableEffect(field) {
         val target = field
@@ -103,7 +112,14 @@ fun SecureCredentialField(label: String, onValueChange: (String) -> Unit, modifi
                             password()
                         },
                     factory = { context ->
-                        passwordInput(context, label, onValueChange).apply {
+                        passwordInput(context, label, onFilled = {
+                            supplied = true
+                            noSuggestions = false
+                            noAssociatedLogin = false
+                        }) { value ->
+                            supplied = false
+                            deliver(value)
+                        }.apply {
                             field = this
                             // Il focus apre la sessione standard. Un secondo avvio nello stesso
                             // tocco può interrompere la risposta del provider sulla tastiera.
@@ -140,6 +156,7 @@ fun SecureCredentialField(label: String, onValueChange: (String) -> Unit, modifi
                         if (credential != null && input === field && input.isAttachedToWindow) {
                             input.setText(credential.password)
                             input.setSelection(input.length())
+                            supplied = input.length() > 0
                             noSuggestions = false
                         }
                     } catch (_: GetCredentialCancellationException) {
@@ -156,7 +173,9 @@ fun SecureCredentialField(label: String, onValueChange: (String) -> Unit, modifi
                 }
             }) { Text("Cerca negli accessi associati") }
         }
-        if (noAssociatedLogin) Text("Nessuna password associata a questa app. Prova la chiave per cercare un’altra voce con Autofill.",
+        if (supplied) Text("Compilato dal gestore. Conferma per salvare nell’app.",
+            color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyMedium)
+        else if (noAssociatedLogin) Text("Nessuna password associata a questa app. Prova la chiave per cercare un’altra voce con Autofill.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         else if (noSuggestions) Text("Nessun suggerimento disponibile. Verifica nel gestore i suggerimenti per la tastiera o il menu a discesa e l’associazione con questa app.",
             color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

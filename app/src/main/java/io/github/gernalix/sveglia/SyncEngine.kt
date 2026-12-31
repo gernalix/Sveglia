@@ -86,87 +86,6 @@ class SyncEngine(private val repo: Repository) {
         }
     }
 
-    private fun Store.received(entry: JSONObject, local: String, at: Long, halted: MutableList<String>) {
-        if (entry.str("by") == local) return
-        val kind = entry.str("kind")
-        val key = entry.str("key")
-        val data = entry.optJSONObject("data")
-        val id = entry.str("id")
-        val role = entry.str("role")
-        require(role in listOf(DESKTOP, PHONE))
-        if (kind in listOf("stop", "config")) {
-            queue("ack", id, JSONObject().put("state", "received").put("at", at), at)
-        }
-        var applied = true
-        when (kind) {
-            "stop" -> {
-                require(key.matches(Regex("[0-9a-f]{64}")))
-                applied = halt(key, role, checkNotNull(data).number("at"), at)
-                if (applied) halted.add(key)
-            }
-            "telemetry" -> {
-                require(data != null && data.str("target") == role)
-                val code = if (data.isNull("code")) null else data.str("code").take(80)
-                val state = data.str("state")
-                val timestamp = data.number("at")
-                trace(Trace(id, key, role, state, timestamp, code))
-                if (state == "scheduled") recover("schedule:$key", at)
-                val old = past(key)
-                if (old != null && old.started == null && state in listOf("fired", "stopped", "missed", "failed")) {
-                    save(old.copy(outcome = state, error = code ?: old.error))
-                }
-            }
-            "ack" -> {
-                val receipt = receipt(key) ?: return
-                val state = checkNotNull(data).str("state")
-                save(receipt.copy(state = state, at = data.number("at")))
-                if (state == "applied") recover("receipt:$key", at)
-                if (state == "failed") fail("receipt:$key", "Operazione " + receipt.key.takeLast(12),
-                    "Fedora", "applicazione", "RIFIUTATA", at)
-            }
-            "config" -> {
-                val rev = entry.number("rev")
-                val previous = head(key)
-                if (rev > (previous?.revision ?: 0)) {
-                    val pending = pending().lastOrNull { it.kind == "config" && it.key == key }
-                    if (pending != null) {
-                        val conflict = JSONObject().put("local", pending.jsonData()).put("remote", data ?: JSONObject.NULL)
-                        save(Head(key, rev, conflict.toString()))
-                        applied = false
-                    } else {
-                        applyConfig(key, data)
-                        save(Head(key, rev))
-                    }
-                }
-            }
-            else -> error("Operazione non valida")
-        }
-        if (kind in listOf("stop", "config"))
-            queue("ack", id, JSONObject().put("state", if (applied) "applied" else "failed").put("at", at), at)
-    }
-
-    private fun Store.processReceipt(op: Pending, receipt: JSONObject, at: Long) {
-        require(op.id == receipt.str("id"))
-        if (pending(op.id) == null) return
-        if (receipt.str("status") == "conflict") {
-            val local = pending().lastOrNull { it.key == op.key && it.kind == "config" } ?: op
-            val conflict = JSONObject().put("local", local.jsonData()).put("remote", receipt.get("current"))
-            save(Head(op.key, receipt.number("rev"), conflict.toString()))
-            save(op.copy(nextTry = Long.MAX_VALUE, error = "CONFLITTO"))
-            return
-        }
-        require(receipt.str("status") == "applied")
-        if (op.kind == "config") {
-            save(Head(op.key, receipt.number("rev")))
-            if (op.key.startsWith("policy:")) policy(op.key.substringAfter(':'))?.let {
-                save(it.copy(state = "synced", issue = null))
-            }
-        }
-        if (op.kind == "config" || op.kind == "stop") save(Receipt(op.id, op.key, "sent", at, at))
-        done(op.id)
-        recover(op.id, at)
-    }
-
     fun relayOnly() = synchronized(repo.networkLock) {
         if (!repo.read { relayEnabled() }) return@synchronized
         repeat(8) {
@@ -274,6 +193,97 @@ class SyncEngine(private val repo: Repository) {
         }
         Unit
     }
+}
+
+internal fun Store.received(entry: JSONObject, local: String, at: Long, halted: MutableList<String>) {
+    if (entry.str("by") == local) return
+    val kind = entry.str("kind")
+    val key = entry.str("key")
+    val data = entry.optJSONObject("data")
+    val id = entry.str("id")
+    val role = entry.str("role")
+    require(role in listOf(DESKTOP, PHONE))
+    if (role != PHONE && kind in listOf("stop", "config")) {
+        queue("ack", id, JSONObject().put("state", "received").put("at", at), at)
+    }
+    var applied = true
+    when (kind) {
+        "stop" -> {
+            require(key.matches(Regex("[0-9a-f]{64}")))
+            if (role == PHONE && data?.optBoolean("direct") == true) return
+            applied = halt(key, role, checkNotNull(data).number("at"), at, fromPeer = true)
+            if (applied) halted.add(key)
+        }
+        "telemetry" -> {
+            require(data != null && key.matches(Regex("[0-9a-f]{64}")))
+            val target = data.str("target")
+            val state = data.str("state")
+            val bandTrace = role == PHONE && target == BAND && state in setOf("unverified", "failed")
+            require(target == role || bandTrace)
+            require(state in setOf("received", "scheduled", "unverified", "fired", "stopped", "missed", "failed", "cancelled"))
+            val code = if (data.isNull("code")) null else data.str("code").also {
+                require(it.matches(Regex("[A-Za-z0-9._-]{1,80}")))
+            }
+            val timestamp = data.number("at")
+            trace(Trace(id, key, target, state, timestamp, code))
+            if (bandTrace) return
+            if (state == "scheduled") recover("schedule:$key", at)
+            val old = past(key)
+            if (old != null && old.started == null && state in listOf("fired", "stopped", "missed", "failed")) {
+                save(old.copy(outcome = state, error = code ?: old.error))
+            }
+        }
+        "ack" -> {
+            val receipt = receipt(key) ?: return
+            val state = checkNotNull(data).str("state")
+            require(state in listOf("received", "applied", "failed"))
+            if (receipt.state in listOf("applied", "failed")) return
+            save(receipt.copy(state = state, at = data.number("at")))
+            if (state == "applied") recover("receipt:$key", at)
+            if (state == "failed") fail("receipt:$key", "Operazione " + receipt.key.takeLast(12),
+                "Fedora", "applicazione", "RIFIUTATA", at)
+        }
+        "config" -> {
+            val rev = entry.number("rev")
+            val previous = head(key)
+            if (rev > (previous?.revision ?: 0)) {
+                val pending = pending().lastOrNull { it.kind == "config" && it.key == key }
+                if (pending != null) {
+                    val conflict = JSONObject().put("local", pending.jsonData()).put("remote", data ?: JSONObject.NULL)
+                    save(Head(key, rev, conflict.toString()))
+                    applied = false
+                } else {
+                    applyConfig(key, data)
+                    save(Head(key, rev))
+                }
+            }
+        }
+        else -> error("Operazione non valida")
+    }
+    if (role != PHONE && kind in listOf("stop", "config"))
+        queue("ack", id, JSONObject().put("state", if (applied) "applied" else "failed").put("at", at), at)
+}
+
+internal fun Store.processReceipt(op: Pending, receipt: JSONObject, at: Long) {
+    require(op.id == receipt.str("id"))
+    if (pending(op.id) == null) return
+    if (receipt.str("status") == "conflict") {
+        val local = pending().lastOrNull { it.key == op.key && it.kind == "config" } ?: op
+        val conflict = JSONObject().put("local", local.jsonData()).put("remote", receipt.get("current"))
+        save(Head(op.key, receipt.number("rev"), conflict.toString()))
+        save(op.copy(nextTry = Long.MAX_VALUE, error = "CONFLITTO"))
+        return
+    }
+    require(receipt.str("status") == "applied")
+    if (op.kind == "config") {
+        save(Head(op.key, receipt.number("rev")))
+        if (op.key.startsWith("policy:")) policy(op.key.substringAfter(':'))?.let {
+            save(it.copy(state = "synced", issue = null))
+        }
+    }
+    if (op.kind == "config" || op.kind == "stop") save(Receipt(op.id, op.key, "sent", at, at))
+    done(op.id)
+    recover(op.id, at)
 }
 
 private fun Pending.jsonData(): Any = if (data == "null") JSONObject.NULL else JSONObject(data)

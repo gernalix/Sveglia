@@ -178,6 +178,56 @@ class StorageSyncTest {
         assertEquals("fired", dao.traces("run").single().state)
     }
 
+    private fun entry(id: String, kind: String, key: String, payload: JSONObject, role: String = DESKTOP) =
+        JSONObject().put("id", id).put("kind", kind).put("key", key).put("data", payload).put("by", "peer")
+            .put("role", role).put("rev", 2)
+
+    @Test fun archivedHandsetCanReplayBandTelemetryButCannotClaimVibration() {
+        val key = stableId("run")
+        fun bandState(state: String) = entry("marker", "telemetry", key,
+            JSONObject().put("state", state).put("at", 101).put("target", BAND).put("code", "SET_SENT"), PHONE)
+        dao.received(bandState("unverified"), "unit", 150, mutableListOf())
+        assertEquals(BAND, dao.traces(key).single().device)
+        kotlin.test.assertFails { dao.received(bandState("fired"), "unit", 160, mutableListOf()) }
+        assertEquals("unverified", dao.traces(key).single().state)
+    }
+
+    @Test fun peerStopBeforePhoneActivationPreservesObservedDesktopHistory() {
+        val row = Scheduled.from(Plan("event", "Prova", 100, Spec(devices = listOf(PHONE, DESKTOP)), "calendar"))
+        dao.save(row)
+        val stopped = mutableListOf<String>()
+        for ((at, state) in listOf(100 to "fired", 300 to "stopped")) {
+            val payload = JSONObject().put("state", state).put("target", DESKTOP).put("at", at)
+            dao.received(entry(state, "telemetry", row.run, payload), "unit", 500, stopped)
+        }
+        dao.received(entry("op", "stop", row.run, JSONObject().put("at", 285)), "unit", 500, stopped)
+        assertEquals(listOf(row.run), stopped)
+        assertEquals("stopped", dao.past(row.run)?.outcome)
+        assertEquals(DESKTOP, dao.past(row.run)?.requestedBy)
+        assertNull(dao.past(row.run)?.started)
+        assertTrue(dao.schedule().isEmpty())
+        assertEquals(listOf("received", "applied"), dao.pending().map { JSONObject(it.data).str("state") })
+    }
+
+    @Test fun staleReceiptCannotUndoFinalConfirmationAndParallelEditsConflict() {
+        val key = "manual:demo"
+        val incoming = ManualRow("demo", "Eventi", 120000, "manual").json(Spec("demo"))
+        val local = ManualRow("demo", "Modifica", 180000, "manual").json(Spec("demo"))
+        dao.queue("config", key, local, 1000)
+        dao.received(entry("r", "config", key, incoming), "unit", 1001, mutableListOf())
+        val conflict = JSONObject(checkNotNull(dao.head(key)?.conflict))
+        assertEquals("Modifica", conflict.getJSONObject("local").str("title"))
+        assertEquals("Eventi", conflict.getJSONObject("remote").str("title"))
+        assertEquals("failed", JSONObject(dao.pending().last().data).str("state"))
+        dao.save(Receipt("earlier", key, "sent", 200, 200))
+        for (state in listOf("received", "applied", "received")) {
+            val ack = JSONObject().put("state", state).put("at", 500)
+            dao.received(entry("ack", "ack", "earlier", ack), "unit", 1002, mutableListOf())
+        }
+        assertEquals("applied", dao.receipt("earlier")?.state)
+        assertTrue(dao.awaiting().isEmpty())
+    }
+
     @Test fun configurationRevisionsAndOfflineQueue() {
         val key = "manual:demo"
         val data = ManualRow("demo", "Prova", 10000, "manual").json(Spec("demo"))

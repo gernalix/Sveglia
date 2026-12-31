@@ -37,9 +37,6 @@ class VisualTest {
     @Test fun largeType() = drawPages(680, 1500, 1.55f, "-large", listOf(Page.AGENDA))
 
     private fun drawPages(width: Int, height: Int, scale: Float, suffix: String, pages: List<Page>) {
-        val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
-        val activity = controller.get()
-        val ui = Ui(Repository.get(activity), activity.lifecycleScope)
         val tomorrow = LocalDate.now().plusDays(1).atTime(10, 0).atZone(uiZone).toInstant().toEpochMilli()
         val cal = CalRow("test", "Personale", uiZone.id, true, true, lastSync = now() - 300000)
         fun event(id: String, title: String, start: Long, series: String? = null) =
@@ -74,13 +71,16 @@ class VisualTest {
             }, states = alarms.flatMap { alarm ->
                 alarm.spec().devices.map { d -> Programming(alarm.run, d, if (d == BAND) "unverified" else "scheduled", null, 1) }
             })
-        activity.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(2f, scale)) {
-                EverywhereTheme { Home(ui, data, if (ui.page == Page.SETTINGS) reliability(activity) else emptyList(), {}, {}) }
-            }
-        }
+        val pictures = mutableSetOf<Int>()
         for (page in pages) {
-            ui.go(page)
+            val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+            val activity = controller.get()
+            val ui = Ui(Repository.get(activity), activity.lifecycleScope).apply { go(page) }
+            activity.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(2f, scale)) {
+                    EverywhereTheme { Home(ui, data, if (ui.page == Page.SETTINGS) reliability(activity) else emptyList(), {}, {}) }
+                }
+            }
             val root = activity.window.decorView
             shadowOf(Looper.getMainLooper()).idleFor(400, TimeUnit.MILLISECONDS)
             root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
@@ -94,7 +94,8 @@ class VisualTest {
             output.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             assertTrue(output.length() > 9000L)
             bitmap.recycle()
+            controller.pause().stop().destroy()
+            assertTrue(pictures.add(output.readBytes().contentHashCode()), "Schermata ripetuta: " + page.name)
         }
-        controller.pause().stop().destroy()
     }
 }
