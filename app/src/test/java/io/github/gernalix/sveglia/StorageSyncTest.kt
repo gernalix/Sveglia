@@ -75,6 +75,47 @@ class StorageSyncTest {
         assertEquals(2401L, dao.past(row.run)?.stopped)
     }
 
+    @Test fun overlappingAlarmsOpenAndStopOnlyTheChosenRun() {
+        val rows = listOf("first", "second").map { id ->
+            Scheduled.from(Plan(id, "Prova", 100, Spec(devices = listOf(PHONE, DESKTOP)), "manual"))
+        }
+        val items = rows.map { row ->
+            dao.save(row)
+            RingItem.from(row).copy(started = 101, played = 102).also { dao.recordAudio(row, it) }
+        }
+        val first = items.first()
+        val second = items.last()
+        assertEquals(first, items.selectedAlarm(null))
+        assertEquals(second, items.selectedAlarm(runUri(second.run).lastPathSegment))
+        assertEquals(first, items.nextAlarm(second.run))
+        assertEquals(second, items.nextAlarm(first.run))
+        assertTrue(dao.halt(second.run, PHONE, 200, 202))
+        val active = dao.schedule().filter { it.state == "active" }
+        assertEquals(first.run, active.single().run)
+        assertEquals(first.run, active.map { RingItem.from(it) }.selectedAlarm(second.run)?.run)
+        assertEquals(second.run, dao.pending().single { it.kind == "stop" }.key)
+        assertNull(dao.past(first.run)?.stopped)
+        assertEquals(202L, dao.past(second.run)?.stopped)
+        assertNull(emptyList<RingItem>().nextAlarm(first.run))
+    }
+
+    @Test fun audioInterruptionsPreserveFirstActivationAndRecoveryTimeline() {
+        val row = Scheduled.from(Plan("test", "Prova", 100, Spec(), "manual"))
+        dao.save(row)
+        var record = RingItem.from(row).copy(started = 101, played = 102)
+        dao.recordAudio(row, record)
+        for (t in listOf(300L, 500L)) {
+            record = record.copy(error = "AUDIO", failure = t)
+            repeat(2) { dao.recordAudio(row, record) }
+            record = record.copy(error = null, played = t + 50)
+            repeat(2) { dao.recordAudio(row, record) }
+        }
+        assertEquals(102L, dao.past(row.run)?.started)
+        assertEquals("AUDIO_RIPRISTINATO", dao.past(row.run)?.error)
+        assertEquals(listOf(102L, 300L, 350L, 500L, 550L), dao.traces(row.run).map { it.at })
+        assertEquals(listOf("fired", "failed", "fired", "failed", "fired"), dao.traces(row.run).map { it.state })
+    }
+
     @Test fun lockedJournalDoesNotResurrectStoppedOrCancelledAlarms() {
         val journal = DirectJournal(ApplicationProvider.getApplicationContext())
         val item = RingItem("unit", 12000, "pulse", true, 30, "Titolo sintetico")

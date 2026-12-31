@@ -50,9 +50,32 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun List<RingItem>.selectedAlarm(run: String?): RingItem? =
+    firstOrNull { it.run == run } ?: firstOrNull()
+
+internal fun List<RingItem>.nextAlarm(run: String): RingItem? {
+    if (isEmpty()) return null
+    val current = indexOfFirst { it.run == run }
+    return get((current + 1) % size)
+}
+
 class RingActivity : ComponentActivity() {
+    private var selected by mutableStateOf<String?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        selected = intent.data?.lastPathSegment
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("selected", selected)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        selected = savedInstanceState?.getString("selected") ?: intent.data?.lastPathSegment
         enableEdgeToEdge()
         setShowWhenLocked(true)
         setTurnScreenOn(true)
@@ -60,7 +83,7 @@ class RingActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SECURE)
         setContent {
             val items by RingBus.items.collectAsState()
-            val item = items.firstOrNull()
+            val item = items.selectedAlarm(selected)
             LaunchedEffect(item) {
                 if (item == null) {
                     delay(600)
@@ -92,6 +115,10 @@ class RingActivity : ComponentActivity() {
                                 containerColor = Lime, contentColor = Pine)) {
                                 Text("Arresta", style = type.headlineMedium, fontWeight = FontWeight.SemiBold)
                             }
+                            if (items.size > 1) TextButton(
+                                onClick = { selected = items.nextAlarm(item.run)?.run },
+                                modifier = Modifier.fillMaxWidth().height(64.dp),
+                            ) { Text("Mostra la sveglia successiva", color = Color.White, style = type.titleMedium) }
                         }
                     }
                 }

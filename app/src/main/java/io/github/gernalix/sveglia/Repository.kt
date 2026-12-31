@@ -247,9 +247,11 @@ internal fun Store.recordAudio(row: Scheduled, entry: RingItem) {
         })
     if (old != updated) save(updated)
     if (row.state != "active") save(row.copy(state = "active"))
-    if (entry.failure > 0L && old?.error !in setOf("AUDIO", "AUDIO_RIPRISTINATO"))
+    if (entry.failure > 0L && old?.error != "AUDIO" && (damaged || old?.error != "AUDIO_RIPRISTINATO"))
         observe(row.run, "failed", entry.failure, "AUDIO")
     if (first != null && old?.started == null) observe(row.run, "fired", first)
+    else if (!damaged && old?.error == "AUDIO" && entry.played > entry.failure)
+        observe(row.run, "fired", entry.played)
 }
 
 fun Store.halt(run: String, by: String, requested: Long, at: Long, fromPeer: Boolean = by != PHONE): Boolean {

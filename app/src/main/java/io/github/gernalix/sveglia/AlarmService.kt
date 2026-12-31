@@ -203,8 +203,8 @@ class AlarmService : Service() {
         val at = now()
         val observed = item.copy(started = item.started.takeIf { it > 0L } ?: at,
             error = if (success) null else "AUDIO",
-            played = item.played.takeIf { it > 0L } ?: if (success) at else 0L,
-            failure = item.failure.takeIf { it > 0L } ?: if (!success) at else 0L)
+            played = if (success && (item.played == 0L || item.error == "AUDIO")) at else item.played,
+            failure = if (!success && item.error != "AUDIO") at else item.failure)
         active[item.run] = observed
         if (!journal.updateActive(observed)) {
             finishOne(item.run, false)
@@ -254,13 +254,15 @@ class AlarmService : Service() {
     }
 
     private fun notification(item: RingItem, full: Boolean): Notification {
+        val count = active.size + if (item.run in active) 0 else 1
+        val summary = if (count > 1) "Sveglia delle " + format(item.due) + " · $count in corso" else "Allarme in corso"
         val open = PendingIntent.getActivity(this, 0, Intent(this, RingActivity::class.java)
-            .setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            .setData(runUri(item.run)).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val halt = PendingIntent.getService(this, 0, Intent(this, AlarmService::class.java)
             .setAction(STOP).setData(runUri(item.run)), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         return NotificationCompat.Builder(this, CHANNEL).setSmallIcon(R.drawable.ic_alarm)
-            .setContentTitle("Alarms Everywhere").setContentText("Allarme in corso").setContentIntent(open)
+            .setContentTitle("Alarms Everywhere").setContentText(summary).setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setOngoing(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .addAction(R.drawable.ic_alarm, "Arresta", halt)

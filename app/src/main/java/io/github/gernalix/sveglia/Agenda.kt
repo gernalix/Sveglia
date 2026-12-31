@@ -143,7 +143,7 @@ fun LazyListScope.agenda(ui: Ui, data: Snapshot, issues: List<String>, tick: Lon
     }
     items(active, key = { "active:" + it.run }) { item ->
         Warning("In corso · " + item.title) { ui.repo.context.startActivity(Intent(ui.repo.context, RingActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .setData(runUri(item.run)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)) }
     }
     item { NextPanel(ui, data, planned.firstOrNull(), tick) }
     val disabled = data.catalog.manual.values.filterNot { it.first.enabled }.sortedBy { it.first.due }

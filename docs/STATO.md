@@ -2,6 +2,12 @@
 
 Consulta [l'ultima esecuzione su main](https://github.com/gernalix/Sveglia/actions/workflows/verify.yml?query=branch%3Amain) e le [release](https://github.com/gernalix/Sveglia/releases) per associare un pacchetto al commit e ai risultati effettivi. Le build precedenti danno evidenza per il loro codice. Un APK di collaudo installato non viene aggiornato automaticamente.
 
+## Versione candidata 1.0.0 RC 1
+
+La base del progetto autonomo è `108d6a1`. Il ramo di sviluppo `codex/sveglia` è affidato a Codex per gernalix e copre esclusivamente app Android, client di esempio, companion Fedora, relay, build, prove e documentazione di questo repository. L'obiettivo è la continuità degli allarmi locali anche senza rete. Nessun servizio esterno viene attivato. In CI si usano solo dati sintetici e runner pubblici standard.
+
+Il candidato aggiunge la scelta fra sveglie Android contemporanee e conserva il primo avvio in caso di interruzione e ripresa del suono. La pubblicazione è subordinata a quattro job riusciti sullo stesso commit integrato in `main`. Il passo successivo per la verifica sul campo è eseguire il [collaudo](COLLAUDO.md) sulla versione pubblicata in una sessione concordata.
+
 ## Componenti disponibili
 
 | Componente | Include | Verifica ulteriore per l'uso personale |
@@ -15,7 +21,7 @@ Consulta [l'ultima esecuzione su main](https://github.com/gernalix/Sveglia/actio
 
 ## Evidenze automatiche
 
-La [build e67f8e8](https://github.com/gernalix/Sveglia/actions/runs/52932100298) ha superato tutti e quattro i job su runner pubblici standard Ubuntu 24.04. Sono passati 28 test JVM dell'app, 10 del nucleo Kotlin e 31 test Python. Lint Android ha restituito zero errori e 21 avvisi, descritti nella [guida alle build](BUILD.md). I conteggi per le revisioni successive sono riportati nelle rispettive esecuzioni.
+La [build 1758655](https://github.com/gernalix/Sveglia/actions/runs/52933820183) ha superato tutti e quattro i job su runner pubblici standard Ubuntu 24.04. Sono passati 28 test JVM dell'app, 10 del nucleo Kotlin e 34 test Python. La stessa suite Python è passata anche in Fedora 44 con Python 3.14.11 e PipeWire 1.6.12. La prova separata su uscita virtuale ha confermato il ripristino dopo interruzione forzata e la gestione delle sovrapposizioni. Lint Android ha restituito zero errori e 21 avvisi, descritti nella [guida alle build](BUILD.md). I conteggi per le revisioni successive sono riportati nelle rispettive esecuzioni.
 
 - I test Android coprono le migrazioni Room, la logica di pianificazione, le autorizzazioni per chiamante, gli intent Gadgetbridge, i dati sensibili e le transizioni fra coda, telemetria e storico. Le immagini del README sono quattro dei nove rendering sintetici della [build fb6133a](https://github.com/gernalix/Sveglia/actions/runs/52931585035).
 - I test Python coprono l'archivio e le migrazioni, Calendar, audio, coda e notifiche, un relay TLS su loopback, revoca e idempotenza, provisioning, installazione, aggiornamento e ritorno alla versione precedente. Le prove unitarie usano dipendenze simulate. Su push il job esegue anche la suite in un contenitore Fedora 44 isolato e controlla riavvio e ripristino con un server PipeWire e un'uscita virtuale.
