@@ -3,6 +3,7 @@ package io.github.gernalix.sveglia
 import android.content.Context
 import androidx.core.os.bundleOf
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,6 +30,7 @@ class ApiTest {
     }
 
     @Test fun createReadChangeStopAndRevoke() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(ApplicationProvider.getApplicationContext())
         val task = FutureTask<Unit> {
             val repo = Repository.get(ApplicationProvider.getApplicationContext<Context>())
             val app = Caller("com.example.sample", "sig", "Test")

@@ -62,7 +62,7 @@ class Repository private constructor(val context: Context) {
             value
         })
         changes.value++
-        if (send) Work.send(context)
+        if (send && (pending().isNotEmpty() || alerts().isNotEmpty())) Work.send(context)
         result
     }
 

@@ -111,6 +111,17 @@ fun LazyListScope.settings(ui: Ui, data: Snapshot, issues: List<String>, authori
                 }
             TextButton(onClick = { ui.openSystem(Settings.ACTION_APP_NOTIFICATION_SETTINGS) }) { Text("Canali di notifica") }
             TextButton(onClick = { ui.openSystem(Settings.ACTION_SOUND_SETTINGS) }) { Text("Audio e Non disturbare") }
+            if (Build.VERSION.SDK_INT >= 36) {
+                val protection = runCatching {
+                    context.getSystemService(android.security.advancedprotection.AdvancedProtectionManager::class.java)
+                        .isAdvancedProtectionEnabled
+                }.getOrNull()
+                Text("Protezione avanzata · " + when (protection) {
+                    true -> "attiva"
+                    false -> "disattivata"
+                    null -> "stato non disponibile"
+                }, style = type.bodyMedium)
+            }
             AlarmVolume(context)
         }
     }

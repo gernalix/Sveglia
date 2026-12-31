@@ -1,0 +1,67 @@
+# Alarms Everywhere su Fedora
+
+Il companion funziona nella sessione systemd dell'utente. Non ha un'interfaccia grafica da mantenere aperta. Sono sufficienti Python 3.11 o successivo, PipeWire con compatibilità PulseAudio, `pw-play`, `pactl`, Secret Service e `secret-tool`. Per le azioni desktop usa `notify-send`. Per il provisioning usa la CLI ufficiale `op` con 1Password già configurato.
+
+## Installazione
+
+Controlla il digest dell'archivio della release con `sha256sum`. Esegui i comandi come utente desktop, senza sudo.
+
+```sh
+tar -xzf AlarmsEverywhere-Fedora.tar.gz
+cd AlarmsEverywhere
+./packaging/install.sh
+systemctl --user status sveglia.service
+"$HOME/.local/bin/sveglia" doctor
+```
+
+Dal checkout basta `./packaging/install.sh`. L'installer prepara una versione in `~/.local/lib/sveglia`, registra il comando `~/.local/bin/sveglia` e abilita l'unità utente. Per aggiornare, esegui lo script della nuova versione. Le versioni precedenti del codice rimangono separate dai dati. Se la directory dei programmi utente non è nel PATH, usa il percorso completo del comando.
+
+## Impostazioni
+
+Avvia `sveglia setup` per l'interfaccia testuale. È possibile cambiare un campo alla volta.
+
+| Comando | Significato |
+| --- | --- |
+| `sveglia set sink NOME` | Uscita scelta da `pactl list short sinks`. Una stringa vuota seleziona quella predefinita all'attivazione |
+| `sveglia set poll 300` | Intervallo Calendar in secondi, da 60 a 86400 |
+| `sveglia set retry 5` | Primo intervallo di retry, da 1 a 600 secondi |
+| `sveglia set threshold 3` | Soglia consecutiva per gli avvisi, da 1 a 100 |
+| `sveglia set telegram 1` | Attiva gli avvisi dopo il provisioning |
+| `sveglia set recovery 1` | Aggiunge un avviso al ripristino |
+| `sveglia set device ID` | Identificativo registrato sul relay per il ruolo fedora |
+| `sveglia set endpoint https://relay.example.invalid` | Esempio non operativo, sostituire con l'URL HTTPS del proprio relay |
+
+Per ogni credenziale usa `sveglia provision CAMPO`. Alla richiesta inserisci soltanto il riferimento `op://...` all'elemento di 1Password. Non inserire il valore in chiaro nella shell. Il comando legge il segreto con `op read` e lo consegna a Secret Service su stdin. Campi ammessi: `client_id`, `client_secret`, `device_token`, `bot_token`, `chat_id`. Il servizio non ha bisogno di accedere alla sessione 1Password mentre suona. Il portachiavi può richiedere lo sblocco dopo il login.
+
+Per Google abilita Calendar API in un progetto Google Cloud e crea un client OAuth **App desktop**. Predisponi client ID e client secret in 1Password. Poi esegui i passaggi seguenti.
+
+```sh
+sveglia provision client_id
+sveglia provision client_secret
+sveglia oauth
+sveglia calendars
+sveglia select 1 3
+systemctl --user restart sveglia.service
+```
+
+Il browser di sistema completa OAuth con PKCE e ritorno su loopback. Il token di rinnovo va in Secret Service. Gli indici nell'esempio sono fittizi. Leggi l'elenco privato prima di scegliere. `select` sostituisce la selezione, senza numeri svuota l'elenco. Scegli su Fedora gli stessi calendari del telefono. Il companion legge autonomamente la finestra degli eventi e le proprietà private. Per regole automatiche personalizzate, configurazioni locali e sveglie manuali condivise occorre anche il relay. `sveglia logout` rimuove il token di rinnovo locale. Per revocare il consenso remoto usa la pagina di sicurezza dell'account Google.
+
+## Arresto e diagnostica
+
+- `sveglia status` elenca sveglie e identificativi brevi. `sveglia history` mostra gli ultimi 100 record. Questi due output possono contenere dati personali.
+- `sveglia stop` ferma tutte le sveglie attive sul computer. `sveglia stop PREFISSO` ne ferma una sola. L'azione **Arresta** della notifica desktop richiede un server di notifiche compatibile.
+- `sveglia doctor` mostra solo disponibilità, contatori e codici di errore. Verifica anche `systemctl --user is-active sveglia.service pipewire.service pipewire-pulse.service`.
+- `sveglia test --after 30` genera una prova locale udibile. **L'uscita passa al 100%.** Scollega cuffie e auricolari e prepara il comando di arresto prima del test.
+- `sveglia recover` effettua il ripristino a servizio fermo. Se un'uscita è assente, ricollegala. Non si applica il volume salvato a un'altra uscita.
+
+Prima della riproduzione il servizio salva nome dell'uscita, livelli interi per canale e mute in una transazione SQLite. Usa il livello nominale 65536 e riproduce con `pw-play`. L'intensità configurata riduce il flusso della singola sveglia. Al termine dell'ultima sveglia ripristina i livelli originali e verifica la rilettura. Il ripristino riguarda anche eventuali livelli iniziali amplificati. Un intervento manuale sul mixer durante la sveglia può essere sostituito dal ripristino. Il servizio non modifica la scelta dell'uscita predefinita. Il suono Sistema su Fedora è un segnale integrato.
+
+Il database e i file audio risiedono sotto `$XDG_DATA_HOME/sveglia` (predefinito `~/.local/share/sveglia`). Usa cifratura del disco e backup privati. Il database SQLite contiene informazioni sugli eventi e dati sul funzionamento, non le credenziali. Il riavvio del servizio recupera gli stati pendenti. Un arresto improvviso del computer può rimandare il ripristino al login successivo. Non è previsto il risveglio da sospensione o ibernazione. Un computer spento o privo di sessione audio non può suonare. Al rientro, entro 15 minuti una sveglia pendente può ancora scattare, oltre questa soglia viene registrata come mancata.
+
+## Disinstallazione
+
+```sh
+"$HOME/.local/lib/sveglia/current/uninstall.sh"
+```
+
+Lo script arresta il servizio, verifica il ripristino e rimuove unità, comando e versioni installate. Conserva archivio privato e credenziali. Per un ritiro definitivo revoca il dispositivo sul relay, revoca l'accesso Google ed elimina dal portachiavi le sole voci dell'app dopo aver verificato i dati da conservare.

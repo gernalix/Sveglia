@@ -24,3 +24,7 @@ Il controllo [c0a0381](https://github.com/gernalix/Sveglia/actions/runs/52918598
 ## Alarms Everywhere
 
 Nome pubblico aggiornato. Identificativo Android, remote e comando del companion restano stabili. La CI [c76f0e8](https://github.com/gernalix/Sveglia/actions/runs/52919609032) ha superato i tre job per il primo archivio Room. I controlli successivi hanno evidenziato una conversione Kotlin tra moduli e un'ipotesi sul numero di suggerimenti Autofill, entrambe corrette. Il candidato ora include UI, servizi, API, sincronizzazione e controlli su dispositivo separati. Prossimo passo · convalidare l'intero APK e la distribuzione.
+
+## Verifiche dell'interfaccia
+
+Il primo tentativo completo [b99bfbc](https://github.com/gernalix/Sveglia/actions/runs/52922129579) ha individuato l'inizializzazione mancante di WorkManager nel test JVM. Il client ora evita di richiedere un lavoro di rete quando la coda è vuota. Aggiunti test HTTPS isolati, client di esempio, archivio Fedora e rendering JVM sintetico. Prossimo passo · ispezionare risultati e pacchetti generati.
