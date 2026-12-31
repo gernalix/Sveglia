@@ -1,0 +1,6 @@
+# Cursori sintetici delle tre pagine nel test OAuth, solo nella revisione indicata.
+a84e65d713e2b777039ec4027efea1a8dbc205d0:tests/test_oauth.py:generic-api-key:228
+a84e65d713e2b777039ec4027efea1a8dbc205d0:tests/test_oauth.py:generic-api-key:229
+a84e65d713e2b777039ec4027efea1a8dbc205d0:tests/test_oauth.py:generic-api-key:230
+a84e65d713e2b777039ec4027efea1a8dbc205d0:tests/test_oauth.py:generic-api-key:262
+a84e65d713e2b777039ec4027efea1a8dbc205d0:tests/test_oauth.py:generic-api-key:263

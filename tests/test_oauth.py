@@ -225,9 +225,9 @@ class OAuthTests(unittest.TestCase):
         feed = Mock(side_effect=[
             {"items": [{"id": name, "timeZone": "Europe/Rome", "accessRole": "reader"}
                        for name in ("chosen", "other")]},
-            {"items": [event], "nextSyncToken": "synthetic-cursor-1"}, master,
-            {"items": [moved], "nextSyncToken": "synthetic-cursor-2"}, master,
-            {"items": [deleted], "nextSyncToken": "synthetic-cursor-3"},
+            {"items": [event], "nextSyncToken": "page-one"}, master,
+            {"items": [moved], "nextSyncToken": "page-two"}, master,
+            {"items": [deleted], "nextSyncToken": "page-three"},
         ])
         for module in (cli, sync):
             self.enterContext(patch.object(module, "Feed", partial(Feed, fetch=feed)))
@@ -259,11 +259,11 @@ class OAuthTests(unittest.TestCase):
             self.assertEqual(1, len(request.args))
             self.assertEqual({"token": "test-access"}, request.kwargs)
             self.assertNotIn("/calendars/other/", request.args[0])
-        self.assertIn("syncToken=synthetic-cursor-1", feed.call_args_list[3].args[0])
-        self.assertIn("syncToken=synthetic-cursor-2", feed.call_args_list[5].args[0])
+        self.assertIn("syncToken=page-one", feed.call_args_list[3].args[0])
+        self.assertIn("syncToken=page-two", feed.call_args_list[5].args[0])
         for request in self.http.call_args_list[2:]:
             self.assertEqual("test-offline", request.kwargs["form"]["refresh_token"])
         sql = "\n".join(db.iterdump())
-        for marker in ("synthetic-cursor-", "test-access", "test-offline", "test-choice", "test-client"):
+        for marker in ("page-one", "page-two", "page-three", "test-access", "test-offline", "test-choice", "test-client"):
             self.assertNotIn(marker, sql)
         self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())
