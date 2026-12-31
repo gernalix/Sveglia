@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+umask 077
+cd "$HOME/.local/lib/sveglia/current"
+exec /usr/bin/python3 -B -m companion "$@"

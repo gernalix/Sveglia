@@ -26,7 +26,7 @@ class RelayTests(unittest.TestCase):
 
     def send(self, *ops, role="android", cursor=0):
         return relay.exchange(self.db, self.tokens[role],
-                              dict(v=1, device=role + "-unit", role=role, cursor=cursor, ops=ops))
+                              dict(v=1, device=role + "-unit", role=role, cursor=cursor, ops=list(ops)))
 
     def test_duplicates_conflicts_and_delete(self):
         sent = self.send(self.config)

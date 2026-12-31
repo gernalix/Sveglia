@@ -16,3 +16,7 @@ Prossimo passo · costruire il primo candidato eseguibile e verificare la pipeli
 Base iniziale `108d6a1`. Il primo controllo su [b177732](https://github.com/gernalix/Sveglia/actions/runs/52917729487) ha completato compilazione, test iniziali, lint, controlli Python e ricerca di segreti. La distribuzione APK era intenzionalmente esclusa in assenza della schermata iniziale.
 
 Sono stati aggiunti regole, identità, gestione delle pagine Calendar, OAuth desktop e relay HTTPS. Prossimo passo · collegare gli archivi locali e i servizi di attivazione, poi verificare le prove complete.
+
+## Companion
+
+Il controllo [c0a0381](https://github.com/gernalix/Sveglia/actions/runs/52918598301) ha convalidato il nucleo Android e rilevato una fixture Python con un tipo errato. Corretto il test senza allargare lo schema di rete. Aggiunti archivio XDG, sincronizzazione, audio, CLI e unità utente. Prossimo passo · verificare il companion e collegare l'interfaccia Android ai servizi.

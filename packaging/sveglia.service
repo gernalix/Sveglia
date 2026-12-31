@@ -1,0 +1,24 @@
+[Unit]
+Description=Sveglia · allarmi locali e sincronizzazione
+After=pipewire.service pipewire-pulse.service
+Wants=pipewire.service pipewire-pulse.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/.local/lib/sveglia/current
+ExecStart=/usr/bin/python3 -B -m companion serve
+ExecStopPost=/usr/bin/python3 -B -m companion recover
+Restart=on-failure
+RestartSec=8
+TimeoutStopSec=30
+KillMode=mixed
+NoNewPrivileges=yes
+UMask=0077
+LimitCORE=0
+Environment=PYTHONNOUSERSITE=1
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target

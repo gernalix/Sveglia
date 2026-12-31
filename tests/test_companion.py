@@ -1,0 +1,217 @@
+import json
+import sqlite3
+import tempfile
+import unittest
+from contextlib import closing
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+from companion import relay
+from companion.audio import Audio, PipeWire, waveform
+from companion.google import Batch, Calendar, parse_occurrence
+from companion.identity import stable_id
+from companion.service import Engine
+from companion.storage import (
+    V1,
+    apply_batch,
+    apply_config,
+    open_db,
+    replan,
+    set_option,
+    stop,
+)
+from companion.sync import exchange, failed, recovered, send_alert
+
+
+class Driver:
+    def __init__(self):
+        self.restored = []
+        self.saved = ("sink-test", {"left": 12123, "right": 14567}, True)
+        self.open = False
+        self.fail = False
+
+    def snapshot(self, selected):
+        return self.saved
+
+    def loud(self, sink):
+        self.open = True
+
+    def start(self, sink, spec):
+        if self.fail:
+            raise RuntimeError
+        return Mock(poll=lambda: None)
+
+    def restore(self, *args):
+        self.restored.append(args)
+        self.open = False
+
+
+def manual(key, at):
+    return dict(title="Prova", at=at, origin="manual", spec=dict(
+        id=key, a="start", m=0, d=["android", "fedora"], s="pulse", v=True, p=80, x=True))
+
+
+class CompanionTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / "store.sqlite"
+        self.db = open_db(self.path)
+        self.addCleanup(self.db.close)
+        self.driver = Driver()
+        self.engine = Engine(self.db, self.driver, Mock(check=lambda _: []))
+        self.info = Calendar("example", "Prova", "Europe/Rome", False)
+        self.event = json.loads(Path("fixtures/event.json").read_text())
+        self.rule = json.loads(Path("fixtures/rule.json").read_text())
+
+    def test_calendar_reconcile_and_past(self):
+        db = self.db
+        item = parse_occurrence(self.info, self.event)
+        master = {item.master_key: {"id": item.series, "etag": "series-tag"}}
+        at = item.start - 3 * 3600000
+        with db:
+            db.execute("INSERT INTO calendars(id,name,zone,writable) VALUES('example','test','Europe/Rome',0)")
+            apply_config(db, "rule:rule-test", 1, self.rule)
+            apply_batch(db, self.info, Batch(True, "one", [(item.event, item, self.event)], master), at)
+            replan(db, at)
+        before = db.execute("SELECT * FROM schedule").fetchone()
+        self.assertEqual(item.start - 2 * 3600000, before["due"])
+        self.event["start"]["dateTime"] = "2026-03-30T10:30:00+02:00"
+        moved = parse_occurrence(self.info, self.event)
+        with db:
+            apply_batch(db, self.info, Batch(False, "two", [(item.event, moved, self.event)], master), at)
+            replan(db, at)
+        after = db.execute("SELECT * FROM schedule").fetchone()
+        self.assertEqual(after["alarm"], before["alarm"])
+        self.assertNotEqual(after["run"], before["run"])
+        with db:
+            apply_batch(db, self.info, Batch(False, "three", [(item.event, None, {})], {}), at)
+            replan(db, at)
+        self.assertFalse(db.execute("SELECT * FROM schedule").fetchall())
+        with db:
+            apply_batch(db, self.info, Batch(True, "four", [(item.event, moved, self.event)], master), at)
+            replan(db, at)
+        self.engine.tick(after["due"])
+        with db:
+            stop(db, after["run"], "fedora", after["due"] + 500)
+            apply_batch(db, self.info, Batch(True, "five", [], {}), at)
+            replan(db, at)
+        self.engine.tick(after["due"] + 500)
+        self.assertEqual("stopped", db.execute("SELECT outcome FROM history").fetchone()[0])
+        self.assertEqual([], db.execute("PRAGMA foreign_key_check").fetchall())
+
+    def test_offline_overlap_and_stop(self):
+        db = self.db
+        with db:
+            for uid in ("a", "b"):
+                apply_config(db, "manual:" + uid, 1, manual(uid, 5000))
+            replan(db, 1000)
+        with closing(open_db(self.path)) as second:
+            self.assertEqual(2, second.execute("SELECT count(*) FROM schedule").fetchone()[0])
+        self.engine.tick(5000)
+        self.assertTrue(self.driver.open)
+        runs = list(self.engine.audio.players)
+        self.assertEqual(len(runs), 2)
+        with db:
+            stop(db, runs[0], "android", 6000)
+        self.engine.tick(6000)
+        self.assertFalse(self.driver.restored)
+        with db:
+            stop(db, runs[1], "fedora", 7000)
+        self.engine.tick(7000)
+        self.assertEqual([self.driver.saved], self.driver.restored)
+        with db:
+            replan(db, 8000)
+        self.assertEqual(0, db.execute("SELECT count(*) FROM schedule").fetchone()[0])
+
+    def test_crash_and_missing_output(self):
+        self.engine.audio.play("first", {}, "")
+        restored = Audio(self.db, self.driver)
+        restored.recover()
+        self.assertEqual(self.driver.saved, self.driver.restored[-1])
+        self.driver.fail = True
+        with self.assertRaises(RuntimeError):
+            restored.play("second", {})
+        self.assertFalse(self.driver.open)
+        self.assertEqual(2, len(self.driver.restored))
+
+    def test_restore_raw_channels(self):
+        driver = PipeWire()
+        saved = {"left": 13337, "right": 29874}
+        with patch("companion.audio.pactl") as run, patch.object(driver, "snapshot", return_value=("io", saved, True)):
+            driver.restore("io", saved, True)
+            run.assert_any_call("set-sink-volume", "io", "13337", "29874")
+            run.assert_any_call("set-sink-mute", "io", "1")
+        self.assertEqual(waveform("pulse", self.path.parent).stat().st_size, 64044)
+
+    def test_missed(self):
+        with self.db:
+            apply_config(self.db, "manual:a", 1, manual("a", 5000))
+            replan(self.db, 1)
+        self.engine.tick(2000000)
+        self.assertEqual("missed", self.db.execute("SELECT outcome FROM history").fetchone()[0])
+        self.assertFalse(self.driver.open)
+
+    def test_migration(self):
+        path = self.path.with_name("old.sqlite")
+        with closing(sqlite3.connect(path)) as old:
+            old.executescript(V1)
+            old.execute("INSERT INTO settings VALUES('retry','17')")
+            old.commit()
+        with closing(open_db(path)) as new:
+            self.assertEqual(2, new.execute("PRAGMA user_version").fetchone()[0])
+            self.assertEqual("17", new.execute("SELECT value FROM settings").fetchone()[0])
+        self.assertEqual(0, path.stat().st_mode & 0o077)
+        self.assertTrue(path.with_name("old.sqlite.v1.backup").exists())
+
+    def test_real_exchange_and_replay(self):
+        server = self.path.with_name("relay.sqlite")
+        relay.initialize(server)
+        with closing(relay.connect(server)) as backend:
+            for device in ("android", "fedora"):
+                relay.enroll(backend, device, device, stable_id(device))
+
+            def post(url, method, token, body, timeout):
+                return relay.exchange(backend, token, body, 100)
+
+            def phone(op):
+                return relay.exchange(backend, stable_id("android"), dict(
+                    device="android", role="android", cursor=0, ops=[op], v=1), 200)
+
+            db = self.db
+            with db:
+                set_option(db, "device", "fedora")
+                set_option(db, "endpoint", "https://example.invalid")
+            phone(dict(id="cfg", kind="config", key="manual:demo", data=manual("demo", 5000), base=0))
+            with patch("companion.sync.vault.get", return_value=stable_id("fedora")):
+                exchange(db, 1000, post)
+                self.engine.tick(5000)
+                run = next(iter(self.engine.audio.players))
+                phone(dict(id="halt", kind="stop", key=run, data={"at": 6000}, base=0))
+                exchange(db, 6200, post)
+                self.engine.tick(6300)
+                exchange(db, 7000, post)
+            self.assertFalse(self.driver.open)
+            self.assertEqual("android", db.execute("SELECT requested_by FROM history").fetchone()[0])
+            self.assertEqual(4, backend.execute("SELECT count(*) FROM entry WHERE kind='ack'").fetchone()[0])
+
+    def test_threshold_recovery_and_redaction(self):
+        db = self.db
+        with db:
+            for name in ("telegram", "recovery"):
+                set_option(db, name, 1)
+            set_option(db, "threshold", 2)
+            for i in range(3):
+                failed(db, "one", "Test", "Fedora", "modifica", "HTTP-503", i)
+                count = db.execute("SELECT count(*) FROM alerts").fetchone()[0]
+                self.assertEqual(int(i >= 1), count)
+        post = Mock(return_value={"ok": True})
+        with patch("companion.sync.vault.get", return_value="placeholder"):
+            send_alert(db, 100, post)
+            send_alert(db, 200, post)
+            post.assert_called_once()
+            self.assertNotIn("placeholder", post.call_args.kwargs["body"]["text"])
+            with db:
+                recovered(db, "one", 250)
+            send_alert(db, 62000, post)
+            self.assertEqual(post.call_count, 2)
